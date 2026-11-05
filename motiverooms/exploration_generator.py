@@ -12,7 +12,7 @@ import random
 from motiverooms.connected_generator import ConnectedEpisode, ConnectedRoomsConfig
 from motiverooms.schema import Item, Node, Passage, Requirement, Room
 from motiverooms.varied_exploration import generate_varied_exploration_episode
-from motiverooms.torch_puzzle import clarify_torch_affordance
+from motiverooms.torch_puzzle import clarify_torch_affordance, portable_torch_affordance
 
 
 def generate_exploration_episode(
@@ -23,13 +23,15 @@ def generate_exploration_episode(
     if type(version) is not int or version not in {1, 2}:
         raise ValueError("Exploration generator version must be 1 or 2")
     affordance = torch_affordance if torch_affordance is not None else (
-        "explicit_station" if version == 2 else "legacy")
-    if not isinstance(affordance, str) or affordance not in {"legacy", "explicit_station"}:
-        raise ValueError("torch_affordance must be legacy or explicit_station")
+        "portable" if version == 2 else "legacy")
+    if not isinstance(affordance, str) or affordance not in {"legacy", "explicit_station", "portable"}:
+        raise ValueError("torch_affordance must be legacy, explicit_station or portable")
     if version == 2:
         episode = generate_varied_exploration_episode(seed, config)
     else:
         episode = _generate_classic_episode(seed, config)
+    if affordance == "portable":
+        return portable_torch_affordance(episode)
     return clarify_torch_affordance(episode) if affordance == "explicit_station" else episode
 
 

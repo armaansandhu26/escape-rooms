@@ -11,8 +11,9 @@ Start with `scripts/rollout_llm.py` for a single research run or
    constructive solution. `schema.py` validates the resulting map.
 2. `orchestration.py` asks the controller to choose a bounded worker roster and
    initial assignments. Each worker gets a separate `LLMAgentPolicy` and private
-   conversation. New research defaults use two to four workers and v5 manager
-   supervision: workers keep their objectives between report/silence check-ins.
+   conversation. New research defaults use v6 mailbox collaboration with
+   root-only messaging and persistent worker contexts. `collaboration.py` owns
+   lifecycle and permissions; `collaboration_runner.py` schedules turns and waits.
    Earlier protocols retain per-tick coordination for comparison.
    `coordination_memory.py` validates persistent report-backed task/map updates.
 3. `llm_policy.py` supplies observations and tool definitions to the provider.
@@ -49,10 +50,10 @@ The current transport is Azure Responses native function calling. This project
 does not implement an MCP server or MCP wire protocol.
 
 `--action-interface tools` and `--team-mode orchestrated` are the single-run
-defaults. Exactly one worker action is accepted per tick; invalid calls consume
-a turn. Controller calls consume the shared API budget only when invoked.
-Worker reports trigger a next-tick check-in without exposing private histories;
-otherwise v5 checks on a worker after five silent ticks.
+defaults. V6 commits one physical action per participating worker; idle and
+interrupted workers spend no room turns. Collaboration calls use the shared API
+budget separately from physical turns. See [v6 collaboration](collaboration_v6.md).
+Historical v5 checks in on reports or after five silent ticks.
 
 See [tool contracts](tool_interface.md), [room generation](exploration_rooms.md),
 and [orchestration](orchestration.md) for details. Run the offline suite with:
@@ -60,3 +61,19 @@ and [orchestration](orchestration.md) for details. Run the offline suite with:
 ```bash
 .venv/bin/python -m pytest -q
 ```
+
+## Combined end-to-end check
+
+```bash
+.venv/bin/python scripts/check_end_to_end.py
+```
+
+This offline check replaces only HTTP transport with scripted native responses.
+It exercises the real tool schemas, request accounting, v6 collaboration,
+portable-item transfers/activation, writable surfaces, adjustable dials, puzzle
+completion and replay on a generated three-room map. It deliberately checks one
+ownership rejection before transferring the batteries to the torch holder.
+The output directory contains a Markdown report, full JSONL episode, control plan
+and browser recording projection. No provider requests are made; the result does
+not establish autonomous model performance. `tests/test_end_to_end_check.py`
+keeps this trajectory in the regression suite.

@@ -29,6 +29,7 @@ SUMMARY_DIMENSIONS = (
     "torch_affordance", "turn_budget", "max_steps",
     "min_subagents", "max_subagents",
     "supervision_mode", "check_in_interval",
+    "object_condition",
 )
 CONDITION_DIMENSIONS = tuple(key for key in SUMMARY_DIMENSIONS if key != "profile")
 
@@ -37,7 +38,7 @@ def run_label(row):
     if row.get("team_mode") == "orchestrated":
         prefix = "Scripted orchestrator" if row.get("orchestrator_kind") == "scripted" else "Orchestrator"
         version = row.get("orchestration_protocol")
-        suffix = f" [{version}]" if version in {"v2", "v3", "v4", "v5"} else ""
+        suffix = f" [{version}]" if version in {"v2", "v3", "v4", "v5", "v6"} else ""
         if row.get("worker_broadcast") is False:
             suffix += " [broadcast off]"
         return f"{prefix} + {row['num_subagents']} subagents{suffix}"
@@ -336,7 +337,8 @@ def summarize(records, output):
         row["team_mode"] = meta.get("team_mode", "fixed")
         row["orchestration_protocol"] = meta.get("orchestration_protocol", "v1" if row["team_mode"] == "orchestrated" else "none")
         row["worker_progress_memory"] = meta.get("worker_progress_memory", False)
-        row["num_subagents"] = meta.get("num_subagents", len(metrics["per_agent"]))
+        row["num_subagents"] = (len(metrics["per_agent"]) if row["orchestration_protocol"] == "v6"
+                                else meta.get("num_subagents", len(metrics["per_agent"])))
         row["min_subagents"] = meta.get("min_subagents", 1) if row["team_mode"] == "orchestrated" else 0
         row["max_subagents"] = meta.get("max_subagents", 8) if row["team_mode"] == "orchestrated" else 0
         row["supervision_mode"] = meta.get("supervision_mode", "per_tick") if row["team_mode"] == "orchestrated" else "none"
@@ -346,6 +348,9 @@ def summarize(records, output):
         row["worker_calls"] = metrics.get("worker_calls", metrics["api_calls"])
         row["num_rooms"] = meta.get("num_rooms", 1)
         row["torch_affordance"] = meta.get("torch_affordance", "legacy")
+        row["object_condition"] = meta.get("object_condition", "baseline")
+        for metric in ("surface_writes", "dial_sets", "surface_reads", "dial_reads", "cross_agent_exposures"):
+            row[metric] = metrics.get("physical_objects", {}).get(metric, 0)
         row["turn_budget"] = meta.get("turn_budget", meta.get("recommended_turn_budget", 0))
         row["max_steps"] = meta.get("max_steps", row["turn_budget"])
         row["action_interface"] = meta.get("action_interface", "text")

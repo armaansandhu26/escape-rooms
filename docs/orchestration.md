@@ -1,7 +1,8 @@
 # Orchestrated escape-room teams
 
-New research defaults use [v5 manager supervision](manager_supervision.md), with
-two to four workers, persistent objectives and report/silence-triggered check-ins.
+New research defaults use [v6 mailbox collaboration](collaboration_v6.md), with
+root-only worker communication and the six collaboration calls. The v5 manager
+retains persistent objectives and report/silence-triggered check-ins for comparison.
 V4 active coordination remains a per-tick comparison. The sections below
 also document earlier v1–v3 experiments; their explicit configs preserve the
 original team bounds and protocol for reproduction.
@@ -61,7 +62,7 @@ CLI override selects orchestration for self-play. Split-wing scenarios still
 require their original physical seats, so their team count is constrained to
 those seats. Shared maps support arbitrary positive team sizes within the cap.
 Assisted choices remain available with `--team-mode fixed`.
-The evaluation CLI defaults to `config/eval_exploration_varied_manager_v5.yaml`; select
+The evaluation CLI defaults to `config/eval_exploration_varied_collaboration_v6.yaml`; select
 `config/eval_connected_rooms.yaml` for locked chains or an older config explicitly
 when reproducing a historical batch.
 

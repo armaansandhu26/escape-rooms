@@ -274,6 +274,12 @@ def _text_schema():
 class Orchestrator:
     kind = "llm"
 
+    def __new__(cls, client, limits=None, **options):
+        if cls is Orchestrator and options.get("context_version") == "v6":
+            from motiverooms.collaboration_runner import CollaborationOrchestrator
+            return CollaborationOrchestrator(client, limits, **options)
+        return super().__new__(cls)
+
     def __init__(self, client: ToolClient, limits: OrchestratorLimits | None = None, *,
                  context_version: str = "v1", observe_team_chat: bool = False,
                  history_turns: int | None = None, check_in_interval: int = 5):
@@ -519,6 +525,14 @@ class _ScriptedControlClient:
 class ScriptedOrchestrator(Orchestrator):
     kind = "scripted"
 
+    def __new__(cls, limits=None, **options):
+        if options.get("context_version") == "v6":
+            from motiverooms.collaboration_runner import CollaborationOrchestrator, ScriptedCollaborationClient
+            controller = CollaborationOrchestrator(ScriptedCollaborationClient(), limits, **options)
+            controller.kind = "scripted"
+            return controller
+        return object.__new__(cls)
+
     def __init__(self, limits: OrchestratorLimits | None = None, **options):
         super().__init__(_ScriptedControlClient(), limits, **options)
 
@@ -527,8 +541,10 @@ def run_orchestrated_episode(room, orchestrator, worker_factory, *, path=None, m
                              max_steps=None, on_step=None, on_team_created=None, **env_options):
     """Spawn worker policies, then give the controller scheduled opportunities."""
     from motiverooms.experiment import EventLog, run_episode
+    if orchestrator.context_version == "v6":
+        env_options.update(worker_broadcast=False, collaboration=True)
     started = perf_counter()
-    source_env = MotiveRoomsEnv(room, **env_options)
+    source_env = MotiveRoomsEnv(room, **{**env_options, "collaboration": False})
     log = EventLog(path)  # Reserve the output before any paid planning request.
     policies = {}
     setup_error = None
@@ -542,6 +558,8 @@ def run_orchestrated_episode(room, orchestrator, worker_factory, *, path=None, m
         room = team_room(room, plan)
         env = MotiveRoomsEnv(room, coordination=True, **env_options)
         policies = {agent: worker_factory(agent, env, task) for agent, task in plan.tasks.items()}
+        if orchestrator.context_version == "v6":
+            orchestrator.bind(env, policies, worker_factory)
         if on_team_created:
             on_team_created(plan)
     except Exception as error:
@@ -554,13 +572,23 @@ def run_orchestrated_episode(room, orchestrator, worker_factory, *, path=None, m
                                         observe_team_chat=orchestrator.observe_team_chat,
                                         history_turns=orchestrator.history_turns,
                                         check_in_interval=orchestrator.schedule.interval if orchestrator.context_version == "v5" else 0),
-                supervision_mode="manager" if orchestrator.context_version == "v5" else "per_tick",
+                supervision_mode=("mailbox" if orchestrator.context_version == "v6" else
+                                  "manager" if orchestrator.context_version == "v5" else "per_tick"),
                 check_in_interval=orchestrator.schedule.interval if orchestrator.context_version == "v5" else 0,
                 max_subagents=orchestrator.limits.max_subagents,
                 min_subagents=orchestrator.limits.min_subagents,
                 num_subagents=len(policies),
                 team_plan=dict(assignments=dict(orchestrator.tasks),
                                rationale=orchestrator.plan.rationale if orchestrator.plan else None))
+    if orchestrator.context_version == "v6":
+        info["max_subagents"] = orchestrator.runtime.max_subagents
+        info["worker_lifecycle"] = orchestrator.worker_lifecycle
+        info["controller_options"].update(
+            worker_lifecycle=orchestrator.worker_lifecycle,
+            initial_workers=orchestrator.initial_workers,
+            recommended_wait_ms=30000,
+            report_memory=dict(max_entries=orchestrator.report_memory.max_entries,
+                               max_characters=orchestrator.report_memory.max_characters))
     info["policies"] = {agent: "azure" if hasattr(policy, "client") else getattr(policy, "kind", "custom")
                         for agent, policy in policies.items()}
     info["script_policy_versions"] = {agent: policy.policy_version for agent, policy in policies.items()

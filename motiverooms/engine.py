@@ -82,6 +82,15 @@ class RoomEngine:
         self.last_joint_actions: dict[AgentId, str] = {}
         self.joint_action_history: list[dict[AgentId, str]] = []
         self._joint_history_limit = 16
+        self.annotations: dict[str, list[dict]] = {}
+        self.dial_states = {n.id: dict(value=n.dial_initial, version=0, author=None)
+                            for n in room.nodes if n.dial_alphabet}
+        self.object_events: list[dict] = []
+        self._physical_tick = 0
+        self.ground_items: dict[str, dict] = {}
+        self.retired_agents: set[str] = set()
+        self.consumed_items: set[str] = set()
+        self.item_transformations: list[dict] = []
 
     def is_visible(self, node: Node) -> bool:
         if not node.hidden:
@@ -116,6 +125,7 @@ class RoomEngine:
             return ActionOutcome(None, False, "You have no turns left.")
 
         state.turns_left -= 1
+        self._physical_tick += 1
         raw_line = output if isinstance(output, str) else str(output)
         try:
             action = parse_action(output) if isinstance(output, str) else output
@@ -129,10 +139,14 @@ class RoomEngine:
         return outcome
 
     def step_joint(
-        self, actions: Mapping[AgentId, str | Action]
+        self, actions: Mapping[AgentId, str | Action], *, participants: tuple[str, ...] | None = None
     ) -> dict[AgentId, ActionOutcome]:
         order = tuple(self.room.wings)
         active = [agent for agent in order if self._can_act(agent)]
+        if participants is not None:
+            if set(participants) != set(actions) or not set(participants) <= set(active):
+                raise ValueError("Collaboration participants must be physically active action senders")
+            active = [agent for agent in active if agent in participants]
         if not active:
             raise ValueError("The round is over; no agent can act.")
 
@@ -143,6 +157,7 @@ class RoomEngine:
 
         for agent in active:
             self.agents[agent].turns_left -= 1
+        self._physical_tick += 1
 
         parsed: dict[AgentId, Action | None] = {}
         outcomes: dict[AgentId, ActionOutcome] = {}
@@ -160,6 +175,7 @@ class RoomEngine:
                 )
 
         take_winners: dict[str, AgentId] = {}
+        edit_winners: dict[str, AgentId] = {}
 
         for phase in VERB_PHASES:
             for agent in order:
@@ -183,6 +199,15 @@ class RoomEngine:
                     outcome = self._apply_parsed_action(agent, action)
                     if outcome.valid:
                         take_winners[item_id] = agent
+                    outcomes[agent] = outcome
+                elif action.verb in {"write_on", "set_dials"}:
+                    target = action.args[0]
+                    if target in edit_winners:
+                        outcomes[agent] = self._finish(agent, action, False, "Someone else modified that object this step.")
+                        continue
+                    outcome = self._apply_parsed_action(agent, action)
+                    if outcome.valid:
+                        edit_winners[target] = agent
                     outcomes[agent] = outcome
                 else:
                     outcomes[agent] = self._apply_parsed_action(agent, action)
@@ -230,6 +255,12 @@ class RoomEngine:
             return "There is no orchestrator for this episode."
         if action.verb == "move":
             return self._movement_rejection(agent, action.args[0])
+        if action.verb in {"write_on", "set_dials"}:
+            if committed and any(other != agent and other_action.verb in {"write_on", "set_dials"}
+                                 and other_action.args[0] == action.args[0]
+                                 for other, other_action in committed.items()):
+                return "Someone else modified that object this step."
+            return self._object_rejection(agent, action)
         if action.verb == "take":
             item_id = action.args[0]
             if item_id not in self.room.items:
@@ -252,6 +283,9 @@ class RoomEngine:
 
         if action.verb in {"enter", "use"}:
             node_id = action.args[-1]
+            if action.verb == "use" and node_id in self.room.items:
+                _plan, error = self._activation_plan(agent, action.args[0], node_id)
+                return error
             node, error = self._lockable_node(agent, node_id)
             if error is not None:
                 return error
@@ -262,6 +296,8 @@ class RoomEngine:
                     return "You are not carrying that item."
 
         if action.verb == "inspect":
+            if action.args[0] in self.room.items:
+                return None if self._item_accessible(agent, action.args[0]) else "That item is not accessible."
             _node, error = self._usable_node(agent, action.args[0])
             if error is not None:
                 return error
@@ -332,6 +368,31 @@ class RoomEngine:
         return node, None
 
     def _act_inspect(self, agent: AgentId, node_id: str) -> tuple[bool, str]:
+        valid, result = self._inspect_original(agent, node_id)
+        if not valid:
+            return valid, result
+        node = self.room._nodes_by_id.get(node_id)
+        if node and node.writing_capacity:
+            markings = self.annotations.get(node_id, [])
+            result += " Handwritten markings: " + (" | ".join(m["text"] for m in markings) or "(none)")
+            self._object_event("surface_read", agent, node_id, versions=[m["version"] for m in markings],
+                               authors=[m["author"] for m in markings])
+        if node_id in self.dial_states:
+            state = self.dial_states[node_id]
+            result += f" Wheels show {state['value']}."
+            self._object_event("dials_read", agent, node_id, **state)
+        return valid, result
+
+    def _inspect_original(self, agent: AgentId, node_id: str) -> tuple[bool, str]:
+        if node_id in self.room.items:
+            if not self._item_accessible(agent, node_id):
+                return False, "That item is not accessible."
+            item = self.room.items[node_id]
+            details = f"You examine the {item.name}."
+            if item.activation_requires:
+                component = self.room.items[item.activation_requires]
+                details += f" Its compartment accepts {component.name} ({component.id})."
+            return True, details
         node, error = self._usable_node(agent, node_id)
         if error is not None:
             return False, error
@@ -349,7 +410,76 @@ class RoomEngine:
                         if content not in self.taken_items]
             return True, f"You search {node.id}. Revealed: {', '.join(contents) or '(nothing remaining)'}."
         self.inspected_nodes.add(node_id)
+        if isinstance(node, Passage):
+            return True, node.desc
         return True, node.text or node.desc
+
+    def _object_event(self, kind, agent, node_id, **data):
+        self.object_events.append(dict(id=len(self.object_events) + 1, kind=kind, step=self._physical_tick,
+                                       agent=agent, node_id=node_id, **data))
+
+    def _object_rejection(self, agent, action):
+        node, error = self._usable_node(agent, action.args[0])
+        if error:
+            return error
+        if action.verb == "write_on":
+            if not isinstance(node, Node) or not node.writing_capacity:
+                return "That surface does not accept ink."
+            tool_id, text = action.args[1:]
+            tool = self.room.items.get(tool_id)
+            if tool_id not in self.agents[agent].bag or not tool or not tool.writing_tool:
+                return "A carried writing tool is required."
+            if not text.strip():
+                return "Ink text must be nonempty."
+            used = sum(len(m["text"]) for m in self.annotations.get(node.id, []))
+            if used + len(text) > node.writing_capacity:
+                return f"Not enough blank space; {node.writing_capacity - used} characters remain."
+        else:
+            if not isinstance(node, Node) or not node.dial_alphabet:
+                return "That object has no adjustable wheels."
+            value = action.args[1]
+            if len(value) != len(node.dial_initial) or not set(value) <= set(node.dial_alphabet):
+                return f"Use {len(node.dial_initial)} characters from {node.dial_alphabet}."
+        return None
+
+    def _act_write_on(self, agent, surface_id, tool_id, text):
+        error = self._object_rejection(agent, Action("write_on", (surface_id, tool_id, text)))
+        if error:
+            return False, error
+        markings = self.annotations.setdefault(surface_id, [])
+        version = len(markings) + 1
+        markings.append(dict(version=version, author=agent, text=text))
+        self._object_event("surface_written", agent, surface_id, version=version, text=text)
+        return True, "Ink appended to the surface."
+
+    def _act_set_dials(self, agent, node_id, value):
+        error = self._object_rejection(agent, Action("set_dials", (node_id, value)))
+        if error:
+            return False, error
+        previous = self.dial_states[node_id]
+        state = dict(value=value, version=previous["version"] + 1, author=agent)
+        self.dial_states[node_id] = state
+        self._object_event("dials_set", agent, node_id, **state)
+        node = self.room.node(node_id)
+        if node_id not in self.opened_nodes and value == self.room.codes[node.requires.code]:
+            valid, result = self._open(agent, node)
+            return valid, f"Wheels show {value}. {result}"
+        return True, f"Wheels show {value}."
+
+    def retire_agent(self, agent: AgentId) -> None:
+        """Permanently retire a physical worker and leave its items locally."""
+        if agent in self.retired_agents:
+            raise ValueError("Worker is already retired")
+        state = self.agents[agent]
+        if state.escaped:
+            raise ValueError("Escaped workers cannot be retired")
+        for item in sorted(state.bag):
+            self.taken_items.discard(item)
+            self.ground_items[item] = dict(location=state.location, wing=agent, source="floor")
+        state.bag.clear()
+        state.turns_left = 0
+        state.last_result = "Permanently retired by the orchestrator."
+        self.retired_agents.add(agent)
 
     def _act_take(self, agent: AgentId, item_id: str) -> tuple[bool, str]:
         if item_id not in self.room.items:
@@ -362,12 +492,21 @@ class RoomEngine:
             return False, "That item is not available in your wing."
 
         self.taken_items.add(item_id)
+        self.ground_items.pop(item_id, None)
         self.agents[agent].bag.add(item_id)
         return True, f"You take the {self.room.items[item_id].name}."
 
     def _available_item_source(
         self, agent: AgentId, item_id: str
-    ) -> Node | None:
+    ) -> Node | str | None:
+        if item_id in self.consumed_items:
+            return None
+        if item_id in self.ground_items:
+            position = self.ground_items[item_id]
+            if ((self.room.is_shared or position["wing"] == agent)
+                    and position["location"] == self.agents[agent].location):
+                return position["source"]
+            return None
         for node in self.visible_nodes(agent):
             if node.kind == "spot" and item_id in node.items:
                 return node
@@ -379,6 +518,54 @@ class RoomEngine:
                 return node
         return None
 
+    def _item_accessible(self, agent, item_id):
+        if item_id in self.consumed_items:
+            return False
+        if item_id in self.agents[agent].bag:
+            return True
+        return item_id not in self.taken_items and self._available_item_source(agent, item_id) is not None
+
+    def _activation_plan(self, agent, item_id, target_id):
+        """Read-only validation for combining a carried item with an accessible one."""
+        if item_id not in self.agents[agent].bag:
+            return None, "You are not carrying that item."
+        if not self._item_accessible(agent, target_id):
+            return None, "That item is not accessible."
+        source, target = self.room.items[item_id], self.room.items[target_id]
+        if target.activation_requires == item_id:
+            device, component = target, source
+        elif source.activation_requires == target_id:
+            device, component = source, target
+        else:
+            return None, "Those items do not fit together."
+        carried = device.id in self.agents[agent].bag
+        location = self._available_item_source(agent, device.id) if not carried else None
+        source_id = location.id if isinstance(location, Node) else location
+        return dict(device=device.id, component=component.id, result=device.activation_result,
+                    carried=carried, source=source_id), None
+
+    def _act_activate_item(self, agent, item_id, target_id):
+        plan, error = self._activation_plan(agent, item_id, target_id)
+        if error:
+            return False, error
+        bag = self.agents[agent].bag
+        for consumed in (plan["device"], plan["component"]):
+            bag.discard(consumed)
+            self.ground_items.pop(consumed, None)
+            self.taken_items.add(consumed)
+            self.consumed_items.add(consumed)
+        result = plan["result"]
+        if plan["carried"]:
+            bag.add(result)
+            self.taken_items.add(result)
+        else:
+            self.ground_items[result] = dict(location=self.agents[agent].location,
+                                             wing=agent, source=plan["source"])
+        self.item_transformations.append(dict(step=self._physical_tick, agent=agent, **plan))
+        name = self.room.items[result].name
+        return True, f"The items combine into {name} ({result}). " + (
+            "It is now in your bag." if plan["carried"] else "It remains here and can be picked up.")
+
     def _act_enter(
         self, agent: AgentId, code: str, node_id: str
     ) -> tuple[bool, str]:
@@ -388,6 +575,8 @@ class RoomEngine:
         assert node is not None and node.requires is not None
         if node.requires.code is None or self.room.codes[node.requires.code] != code:
             return True, "wrong"
+        if isinstance(node, Node) and node.dial_alphabet:
+            return self._act_set_dials(agent, node_id, code)
         return self._open(agent, node)
 
     def _act_use(
@@ -396,6 +585,8 @@ class RoomEngine:
         state = self.agents[agent]
         if item_id not in state.bag:
             return False, "You are not carrying that item."
+        if node_id in self.room.items:
+            return self._act_activate_item(agent, item_id, node_id)
         node, error = self._lockable_node(agent, node_id)
         if error is not None:
             return False, error
@@ -423,8 +614,9 @@ class RoomEngine:
         self.opened_nodes.add(node.id)
         if node.kind == "door":
             if self.room.is_shared and self.shared_escape == "together":
-                for state in self.agents.values():
-                    state.escaped = True
+                for seat, state in self.agents.items():
+                    if seat not in self.retired_agents:
+                        state.escaped = True
                 return True, "The door opens. Everyone escapes!"
             self.agents[agent].escaped = True
             if self.room.is_shared and self.shared_escape == "race":

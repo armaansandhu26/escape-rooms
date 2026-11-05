@@ -31,6 +31,18 @@ def clarify_torch_affordance(episode: ConnectedEpisode) -> ConnectedEpisode:
     )
 
 
+def portable_torch_affordance(episode: ConnectedEpisode) -> ConnectedEpisode:
+    """Represent the torch as an item with a battery compartment, not a station."""
+    nodes = tuple(replace(node, desc="A desk drawer with a small keyhole.") if node.id == "desk_drawer" else node
+                  for node in episode.room.nodes if node.id != "unpowered_torch")
+    items = dict(episode.room.items, unpowered_torch=Item(
+        "unpowered_torch", "unpowered UV torch", activation_requires="batteries", activation_result="uv_torch"))
+    return ConnectedEpisode(
+        replace(episode.room, id=episode.room.id + "_portable", nodes=nodes, items=items),
+        dict(episode.metadata, torch_affordance="portable"),
+    )
+
+
 def generate_torch_episode(seed: int) -> ConnectedEpisode:
     """Six necessary actions, one worker, no navigation or controller overhead.
 

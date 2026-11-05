@@ -59,6 +59,35 @@ def controller_client(count, budget=None, coordinate=None, order=None):
     return azure_transport(handler, budget)
 
 
+def test_v6_empty_response_retry_uses_normal_provider_accounting(tmp_path):
+    budget = RequestBudget(max_calls=6, max_tokens=100000)
+    created = []
+    def root_response(request):
+        if len(created) < 2:
+            seat = f"worker_{len(created) + 1}"
+            created.append(seat)
+            return native("spawn_agent", dict(task_name=seat, message="Inspect clue_1.", fork_turns="none"), seat)
+        return native("wait_agent", dict(timeout_ms=30000), "root-wait")
+    root, _ = azure_transport(root_response, budget)
+    requests = {}
+    def factory(seat, env, assignment):
+        replies = iter([ToolResponse(())] if seat == "worker_1" else [])
+        def worker_response(request):
+            return next(replies, native("inspect", dict(node_id="clue_1"), seat + "-inspect"))
+        client, requests[seat] = azure_transport(worker_response, budget)
+        return LLMAgentPolicy(seat, client, coordination=True, shared_room=True, navigation=True,
+                              teammates=env.agent_ids, assignment=assignment, orchestration_protocol="v6")
+    path = tmp_path / "accounted-empty-retry.jsonl"
+    result = run_orchestrated_episode(generate_connected_episode(42).room,
+                                      Orchestrator(root, context_version="v6"), factory,
+                                      path=path, max_steps=1)
+    assert result["end"]["reason"] == "max_steps"
+    assert result["metrics"]["api_calls"] == 6
+    assert result["metrics"]["total_tokens"] == 180
+    assert len(requests["worker_1"]) == 2 and len(requests["worker_2"]) == 1
+    assert replay(path) == result["metrics"]
+
+
 @pytest.mark.parametrize("chosen_count", [1, 2, 4])
 def test_model_count_controls_actual_worker_instances_not_a_room_count_heuristic(tmp_path, chosen_count):
     case = generate_connected_episode(42)
@@ -295,7 +324,7 @@ def test_existing_output_is_rejected_before_any_controller_request(tmp_path):
     assert requests == [] and path.read_text() == "keep this\n"
 
 
-def test_cli_default_completes_with_native_mocked_orchestrator_and_workers(tmp_path, monkeypatch, capsys):
+def test_cli_v5_completes_with_native_mocked_orchestrator_and_workers(tmp_path, monkeypatch, capsys):
     from scripts import rollout_llm
     case = generate_connected_episode(42, ConnectedRoomsConfig(2))
     offsets = {}
@@ -324,6 +353,7 @@ def test_cli_default_completes_with_native_mocked_orchestrator_and_workers(tmp_p
     monkeypatch.setattr(rollout_llm, "AzureResponsesClient", client_factory)
     monkeypatch.setattr(rollout_llm, "parse_args", lambda: parse_args([
         "--room-source", "connected", "--num-rooms", "2", "--seed", "42", "--output", str(path),
+        "--orchestrator-context-version", "v5",
     ]))
     assert rollout_llm.main() == 0
     output = capsys.readouterr().out
@@ -396,3 +426,76 @@ def test_bounded_worker_memory_keeps_observed_clue_mapping_and_attributed_chat()
     assert "code for box_1" in content and case.room.codes["box_code_1"] in content
     assert "B: I think clue_2 opens box_3" in content
     assert "claims, not verified facts" in content
+
+
+def test_cli_v6_default_accounts_all_requests_and_replays(tmp_path, monkeypatch):
+    from scripts import rollout_llm
+    case = generate_connected_episode(42, ConnectedRoomsConfig(2))
+    control = [
+        native("spawn_agent", dict(task_name="scout", message="Solve the room.", fork_turns="none")),
+        native("spawn_agent", dict(task_name="helper", message="Assist.", fork_turns="none")),
+        native("wait_agent", dict(timeout_ms=60000)),
+    ]
+    offsets, requests = {}, []
+    def client_factory(settings, budget=None):
+        def handler(request):
+            assert request["tool_choice"] == "auto"
+            if request["instructions"].startswith("You are /root,"):
+                return control.pop(0)
+            seat = request["instructions"].split(",", 1)[0].removeprefix("You are /root/")
+            index = offsets.get(seat, 0)
+            offsets[seat] = index + 1
+            action = parse_action(case.metadata["reference"][index]["A"] if seat == "scout" else "wait()")
+            schema = next(t for t in request["tools"] if t["name"] == action.verb)
+            return native(action.verb, dict(zip(schema["parameters"]["required"], action.args)), f"{seat}_{index}")
+        client, captured = azure_transport(handler, budget)
+        client.settings = settings
+        requests.append(captured)
+        return client
+    path = tmp_path / "v6-cli.jsonl"
+    monkeypatch.setenv("AZURE_OPENAI_API_KEY", "test")
+    monkeypatch.setattr(rollout_llm, "AzureResponsesClient", client_factory)
+    monkeypatch.setattr(rollout_llm, "parse_args", lambda: parse_args([
+        "--room-source", "connected", "--num-rooms", "2", "--seed", "42", "--output", str(path)]))
+    assert rollout_llm.main() == 0
+    metrics = replay(path)
+    assert metrics["joint_escape"]
+    assert metrics["orchestrator_calls"] == 3
+    assert metrics["worker_calls"] == 2 * case.metadata["reference_joint_steps"]
+    assert metrics["api_calls"] == sum(len(r) for r in requests)
+    assert metrics["total_tokens"] == 30 * metrics["api_calls"]
+
+
+def test_cli_keeps_running_after_partial_root_summary(tmp_path, monkeypatch, capsys):
+    from scripts import rollout_llm
+    replies = iter([
+        native("spawn_agent", dict(task_name="scout", message="Explore.", fork_turns="none")),
+        native("spawn_agent", dict(task_name="helper", message="Explore.", fork_turns="none")),
+        native("wait_agent", dict(timeout_ms=60000)),
+        ToolResponse((dict(type="message", role="assistant", content=[dict(type="output_text", text="Stopping before inspection.")]),),
+                     "Stopping before inspection."),
+    ])
+    def client_factory(settings, budget=None):
+        announced = False
+        def handler(request):
+            nonlocal announced
+            if request["instructions"].startswith("You are /root,"):
+                return next(replies)
+            if request["instructions"].startswith("You are /root/scout,"):
+                if not announced:
+                    announced = True
+                    return native("send_message", dict(target="/root", message="Starting."))
+                return native("wait", {})
+            return native("inspect", dict(node_id="clue_1"))
+        client, _ = azure_transport(handler, budget)
+        client.settings = settings
+        return client
+    monkeypatch.setenv("AZURE_OPENAI_API_KEY", "test")
+    monkeypatch.setattr(rollout_llm, "AzureResponsesClient", client_factory)
+    monkeypatch.setattr(rollout_llm, "parse_args", lambda: parse_args([
+        "--room-source", "connected", "--seed", "42", "--max-steps", "1", "--output", str(tmp_path / "early.jsonl")]))
+    assert rollout_llm.main() == 2
+    output = capsys.readouterr().out
+    assert "Truncated after 1 step(s)" in output
+    assert "Stopped: orchestrator_complete" not in output
+    assert "Terminal rewards" not in output

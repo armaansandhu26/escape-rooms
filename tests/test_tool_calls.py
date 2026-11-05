@@ -74,7 +74,8 @@ def test_schemas_are_strict_static_and_filter_communication():
         assert tool["strict"] is True
         assert tool["parameters"]["additionalProperties"] is False
         assert set(tool["parameters"]["required"]) == set(tool["parameters"]["properties"])
-    schemas = tool_definitions(navigation=True, coordination=True) + tool_definitions(navigation=True, coordination=True, team_size=3)
+    schemas = (tool_definitions(navigation=True, coordination=True, object_affordances=("write_on", "set_dials"))
+               + tool_definitions(navigation=True, coordination=True, team_size=3))
     assert {tool["name"]: len(tool["parameters"]["required"]) for tool in schemas} == ACTION_ARITY
     assert {t["name"] for t in tool_definitions(communication="disabled")} == {"inspect", "take", "enter", "use", "wait"}
     enabled[0]["parameters"]["properties"].clear()

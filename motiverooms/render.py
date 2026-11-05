@@ -107,9 +107,13 @@ def _render_legacy_observation(
             lines.append(f"- {passage.id}: {passage.desc} [{status}]; room_id={target} ({engine.room.locations[target]})")
         lines += ["", "OBJECTS IN YOUR CURRENT ROOM"]
     lines.extend(
-        f"- {node.id}: {node.desc} [{_node_status(engine, agent, node)}]"
+        f"- {node.id}: {_object_description(node)} [{_node_status(engine, agent, node)}]"
         for node in engine.visible_nodes(agent)
     )
+    loose = [f"{engine.room.items[item].name} (item_id={item})" for item in engine.ground_items
+             if engine._available_item_source(agent, item) is not None]
+    if loose:
+        lines.append("LOOSE ITEMS HERE: " + ", ".join(loose))
 
     bag_names = [engine.room.items[item_id].name for item_id in sorted(state.bag)]
     lines.extend(["", f"YOUR BAG: {', '.join(bag_names) if bag_names else '(empty)'}"])
@@ -211,7 +215,9 @@ def render_observation(
                     elif node.requires and node.requires.items:
                         line += " Accepted item IDs: " + ", ".join(node.requires.items) + "."
                     if observation_version == "v3" and node_id not in engine.opened_nodes and node.requires:
-                        if node.requires.code is not None:
+                        if node.dial_alphabet:
+                            line += f" WHEEL LOCK: set_dials({node_id}, value); use {len(node.dial_initial)} characters from its wheel alphabet."
+                        elif node.requires.code is not None:
                             line += (f" CODE LOCK: enter(<4_digit_code>, {node_id}); use a code obtained from a clue/message."
                                      if code_argument == "4_digit_code" else
                                      f" CODE LOCK: enter(<numeric_code>, {node_id}); use discovered clues.")
@@ -228,6 +234,8 @@ def render_observation(
                 )
                 available.extend(f"- {i} (item; source={node.id})" for i in contents
                                  if i in engine.room.items and i not in engine.taken_items)
+            available.extend(f"- {i} (item; source={position['source']})" for i, position in engine.ground_items.items()
+                             if engine._available_item_source(agent, i) is not None)
             lines += ["", "AVAILABLE ITEMS (takeable objects only)", *(available or ["- (none)"])]
             continue
         if line.startswith("LAST RESULT:"):
@@ -236,6 +244,15 @@ def render_observation(
             lines.append(f"YOUR LAST ACTION: {recent[-1] if recent else '(none yet)'}")
         lines.append(line)
     return "\n".join(lines)
+
+
+def _object_description(node: Node) -> str:
+    description = node.desc
+    if node.writing_capacity:
+        description += f" Writable ink area: {node.writing_capacity} characters total; ink is permanent."
+    if node.dial_alphabet:
+        description += f" {len(node.dial_initial)} adjustable wheels, each using {node.dial_alphabet}; adjustable when open."
+    return description
 
 
 def _node_status(engine: RoomEngine, agent: AgentId, node: Node) -> str:
@@ -262,6 +279,8 @@ def _node_status(engine: RoomEngine, agent: AgentId, node: Node) -> str:
         return "open"
 
     assert node.requires is not None
+    if isinstance(node, Node) and node.dial_alphabet:
+        return f"locked: {len(node.dial_initial)} character wheels"
     if node.requires.code is not None:
         return f"locked: needs a {len(engine.room.codes[node.requires.code])}-digit code"
     item_names = [

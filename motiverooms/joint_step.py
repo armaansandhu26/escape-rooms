@@ -6,6 +6,7 @@ VERB_PHASES: tuple[tuple[str, ...], ...] = (
     ("inspect", "say", "report", "write_note", "read_notes", "wait"),
     ("take",),
     ("enter", "use"),
+    ("write_on", "set_dials"),
     ("give", "give_to"),
     ("move",),
 )

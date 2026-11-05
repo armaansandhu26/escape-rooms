@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import re
 
 ACTION_RE = re.compile(
-    r"^(inspect|take|enter|use|give|give_to|say|report|write_note|read_notes|wait|move)\((.*)\)\s*$"
+    r"^(inspect|take|enter|use|give|give_to|say|report|write_note|read_notes|wait|move|write_on|set_dials)\((.*)\)\s*$"
 )
 IDENTIFIER_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 
@@ -23,6 +23,8 @@ ACTION_ARITY = {
     "read_notes": 0,
     "wait": 0,
     "move": 1,
+    "write_on": 3,
+    "set_dials": 2,
 }
 
 
@@ -58,6 +60,8 @@ def parse_action(output: str) -> Action:
     verb, raw_arguments = match.groups()
     if verb in {"say", "write_note", "report"}:
         arguments = (raw_arguments.strip(),)
+    elif verb == "write_on":
+        arguments = tuple(part.strip() for part in raw_arguments.split(",", 2))
     elif not raw_arguments.strip():
         arguments = ()
     else:
@@ -67,7 +71,13 @@ def parse_action(output: str) -> Action:
     if len(arguments) != expected or any(not argument for argument in arguments):
         raise ActionParseError(f"{verb} expects {expected} argument(s)")
 
-    if verb not in {"say", "write_note", "report", "read_notes", "wait"}:
+    if verb == "write_on":
+        arguments = (*(_coerce_identifier(a) for a in arguments[:2]), arguments[2])
+    elif verb == "set_dials":
+        if not arguments[1].isascii() or not arguments[1].isalnum():
+            raise ActionParseError("set_dials expects ASCII alphanumeric characters")
+        arguments = (_coerce_identifier(arguments[0]), arguments[1])
+    elif verb not in {"say", "write_note", "report", "read_notes", "wait"}:
         identifier_arguments = arguments[1:] if verb == "enter" else arguments
         try:
             coerced = tuple(_coerce_identifier(arg) for arg in identifier_arguments)

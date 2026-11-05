@@ -174,7 +174,7 @@ def test_bad_team_ranges_fail_early(kwargs):
 
 def test_new_defaults_and_config_validate_bounds_and_expose_assignments(tmp_path, capsys):
     assert (parse_args([]).min_subagents, parse_args([]).max_subagents) == (2, 4)
-    assert parse_args([]).orchestrator_context_version == "v5"
+    assert parse_args([]).orchestrator_context_version == "v6"
     with pytest.raises(SystemExit):
         parse_args(["--min-subagents", "5", "--max-subagents", "4"])
     with open("config/eval_exploration_coordinated_v4.yaml") as stream:

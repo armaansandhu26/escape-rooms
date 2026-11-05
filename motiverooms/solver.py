@@ -68,6 +68,8 @@ def shortest_path(
 
     if any(node.kind == "clue" and node.text is not None for node in room.nodes):
         raise ValueError("The numeric-code oracle cannot interpret text clues; use the episode's constructive reference route")
+    if any(item.activation_result for item in room.items.values()):
+        raise ValueError("The numeric-code oracle cannot model item activation; use the episode's constructive reference route")
     initial = SearchState(location=room.start_locations.get(agent))
     if cooperative:
         codes, items = _handoff_resources(room, agent)

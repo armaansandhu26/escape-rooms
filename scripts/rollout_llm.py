@@ -65,6 +65,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         help="Exploration generator version (default: 2; 1 reproduces the original pilot).")
     parser.add_argument("--num-rooms", type=int, help="Physical rooms per generated episode (default: 3).")
     parser.add_argument("--seed", type=int, help="Reproduce a generated episode; omitted selects a fresh recorded seed.")
+    parser.add_argument("--object-condition", choices=("baseline", "writing", "writing_dials"), default="baseline",
+                        help="Physical object variant for generated rooms (default: baseline).")
+    parser.add_argument("--torch-affordance", choices=("portable", "legacy", "explicit_station"),
+                        help="Torch mechanics for exploration rooms (default: portable in version 2).")
     parser.add_argument("--turn-budget", type=int, help="Per-agent turns (default: scaled to the generated reference, or 14 for files).")
     parser.add_argument(
         "--framing",
@@ -80,8 +84,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         help="Native function calls (default) or legacy last-line text actions.")
     parser.add_argument("--team-mode", choices=("orchestrated", "fixed"), default="orchestrated")
     parser.add_argument("--min-subagents", type=int, default=2, help="Minimum orchestrated worker count (default: 2).")
+    parser.add_argument("--worker-lifecycle", choices=("bounded", "fixed_initial", "dynamic"), default="bounded",
+                        help="V6 roster rules; fixed_initial/dynamic have no numeric worker cap (shared API budget still applies).")
+    parser.add_argument("--initial-workers", type=int,
+                        help="Fixed-initial comparison: require exactly this many workers at setup.")
     parser.add_argument("--max-subagents", type=int, default=4, help="Upper bound; the orchestrator chooses the actual count (default: 4).")
-    parser.add_argument("--orchestrator-context-version", choices=("v1", "v2", "v3", "v4", "v5"), default="v5")
+    parser.add_argument("--orchestrator-context-version", choices=("v1", "v2", "v3", "v4", "v5", "v6"), default="v6")
     parser.add_argument("--orchestrator-check-in-interval", type=int, default=5,
                         help="V5: check on a worker after this many silent ticks.")
     parser.add_argument("--orchestrator-model", help="Controller deployment (defaults to AZURE_OPENAI_MODEL).")
@@ -114,6 +122,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Alias for --decision-mode simultaneous (the default).",
     )
     args = parser.parse_args(argv)
+    if args.initial_workers is not None:
+        if args.worker_lifecycle != "fixed_initial" or args.initial_workers < 1:
+            parser.error("--initial-workers requires fixed_initial and a positive integer")
+        args.min_subagents = args.max_subagents = args.initial_workers
     positive_options = {
         "--max-steps": args.max_steps,
         "--turn-budget": args.turn_budget,
@@ -126,16 +138,24 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     for option, value in positive_options.items():
         if value is not None and value <= 0:
             parser.error(f"{option} must be positive")
-    if args.min_subagents > args.max_subagents:
+    if args.worker_lifecycle == "bounded" and args.min_subagents > args.max_subagents:
         parser.error("--min-subagents must not exceed --max-subagents")
+    if args.worker_lifecycle != "bounded" and (args.team_mode != "orchestrated" or args.orchestrator_context_version != "v6"):
+        parser.error("--worker-lifecycle requires orchestrated V6 teams")
     if args.room and any(value is not None for value in (
-        args.num_rooms, args.seed, args.room_source, args.exploration_version,
+        args.num_rooms, args.seed, args.room_source, args.exploration_version, args.torch_affordance,
     )):
         parser.error("Generation options apply to generated episodes; omit --room")
+    if args.room and args.object_condition != "baseline":
+        parser.error("--object-condition applies to generated episodes; omit --room")
     if args.room_source == "connected" and args.exploration_version is not None:
         parser.error("--exploration-version requires --room-source exploration")
+    if args.room_source == "connected" and args.torch_affordance is not None:
+        parser.error("--torch-affordance requires --room-source exploration")
     if args.team_mode == "orchestrated" and args.decision_mode != "simultaneous":
         parser.error("Orchestrated teams use simultaneous decisions; select --team-mode fixed for assisted runs")
+    if args.team_mode == "orchestrated" and args.orchestrator_context_version == "v6" and args.action_interface != "tools":
+        parser.error("V6 collaboration requires --action-interface tools")
     return args
 
 
@@ -149,7 +169,10 @@ def load_episode(args):
     if args.room_source == "connected":
         episode = generate_connected_episode(seed, settings)
     else:
-        episode = generate_exploration_episode(seed, settings, version=args.exploration_version or 2)
+        episode = generate_exploration_episode(seed, settings, version=args.exploration_version or 2,
+                                               torch_affordance=args.torch_affordance)
+    from motiverooms.object_affordances import with_object_affordances
+    episode = with_object_affordances(episode, args.object_condition)
     return episode.room, episode.metadata
 
 
@@ -247,8 +270,13 @@ def main() -> int:
     )
     print(f"  Observations: {args.observation_version}")
     print(f"  Action interface: {args.action_interface}")
-    print(f"  Team mode: {args.team_mode} | subagents: min={args.min_subagents}, max={args.max_subagents}")
+    print(f"  Physical object condition: {episode_metadata.get('object_condition', 'custom' if args.room else 'baseline')}")
+    if "torch_affordance" in episode_metadata:
+        print(f"  Torch mechanics: {episode_metadata['torch_affordance']}")
+    cap = args.max_subagents if args.worker_lifecycle == "bounded" or args.initial_workers else "no numeric cap"
+    print(f"  Team mode: {args.team_mode} | subagents: min={args.min_subagents}, max={cap}")
     if args.team_mode == "orchestrated":
+        print(f"  Worker lifecycle: {args.worker_lifecycle}")
         print(f"  Orchestration protocol: {args.orchestrator_context_version}")
     if args.team_mode == "orchestrated":
         print("  Orchestrator chooses the team at execution time; previews make no model calls.")
@@ -299,9 +327,10 @@ def main() -> int:
             action_interface=args.action_interface, navigation=bool(room.locations),
             solo=len(env.agent_ids) == 1, coordination=env.coordination,
             teammates=env.agent_ids, assignment=assignment,
+            object_affordances=env.object_affordances,
             orchestration_protocol=args.orchestrator_context_version,
-            history_turns=3 if env.coordination and args.orchestrator_context_version in {"v4", "v5"} else None,
-            progress_memory=env.coordination and args.orchestrator_context_version in {"v4", "v5"},
+            history_turns=3 if env.coordination and args.orchestrator_context_version in {"v4", "v5", "v6"} else None,
+            progress_memory=env.coordination and args.orchestrator_context_version in {"v4", "v5", "v6"},
         )
 
     llm_mode = "simultaneous, no action repair" if args.decision_mode == "simultaneous" else "assisted (partner picks and action repair)"
@@ -342,8 +371,11 @@ def main() -> int:
         controller = Orchestrator(AzureResponsesClient(controller_settings, budget=budget),
                                   OrchestratorLimits(max_subagents=args.max_subagents, min_subagents=args.min_subagents),
                                   context_version=args.orchestrator_context_version,
-                                  history_turns=1 if args.orchestrator_context_version in {"v4", "v5"} else None,
-                                  check_in_interval=args.orchestrator_check_in_interval)
+                                  history_turns=(3 if args.orchestrator_context_version == "v6" else
+                                                 1 if args.orchestrator_context_version in {"v4", "v5"} else None),
+                                  check_in_interval=args.orchestrator_check_in_interval,
+                                  **({"worker_lifecycle": args.worker_lifecycle, "initial_workers": args.initial_workers}
+                                     if args.orchestrator_context_version == "v6" else {}))
         def report_team(plan):
             print(f"Orchestrator created {len(plan.agents)} subagents: {', '.join(plan.agents)}", flush=True)
             print(f"  Reason: {plan.rationale}", flush=True)
@@ -370,6 +402,13 @@ def main() -> int:
 
     agents = final_state["agents"]
     escaped = [agent for agent, state in agents.items() if state["escaped"]]
+    if result["end"]["reason"] in {"orchestrator_complete", "collaboration_idle"}:
+        print(f"Stopped: {result['end']['reason']} after {step} committed step(s); no terminal rewards.")
+        final = next((event.get("content") for event in reversed(result["events"])
+                      if event["type"] == "agent_finished" and event.get("agent") == "/root"), None)
+        if final:
+            print(f"Orchestrator: {final}")
+        return 2
     if result["end"]["reason"] == "max_steps":
         print(f"Truncated after {step} step(s); no terminal rewards. Escaped: {escaped or 'none'}")
         return 2

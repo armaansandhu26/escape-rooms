@@ -1,3 +1,10 @@
+# V6 collaboration
+
+New orchestrated runs use [v6 collaboration](collaboration_v6.md): six local
+collaboration calls, private root/worker mailboxes and physical actions scheduled
+separately. The report/one-call-per-turn descriptions below document v1–v5 and
+fixed-team controls.
+
 # Native room tools
 
 New LLM rollouts default to `action_interface: tools`. The Azure Responses client

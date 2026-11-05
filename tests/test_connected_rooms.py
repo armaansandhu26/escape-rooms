@@ -53,6 +53,22 @@ def test_many_seeded_maps_have_valid_executable_solutions(count):
         assert {state.location for state in env.engine.agents.values()} <= set(case.room.locations)
 
 
+@pytest.mark.parametrize("opened", [False, True])
+def test_inspecting_passage_returns_description_without_unlocking_or_revealing_code(two_rooms, opened):
+    from motiverooms.narrative import narrate_turn
+    env = MotiveRoomsEnv(two_rooms, turn_budget=6)
+    if opened:
+        env.engine.opened_nodes.add("hall_door")
+    outcome = env.step_joint({"A": "inspect(hall_door)", "B": "wait()"})["A"]
+    assert outcome.valid and outcome.result == "Connecting door."
+    assert ("hall_door" in env.engine.opened_nodes) is opened
+    assert "hall_door" in env.engine.inspected_nodes
+    assert env.engine.agents["A"].read_codes == {}
+    assert env.engine.agents["A"].location == "office"
+    assert env.engine.agents["A"].turns_left == 5
+    assert narrate_turn(two_rooms, "A", "inspect(hall_door)", outcome, engine=env.engine)[0] == "explore"
+
+
 def test_seed_controls_actual_placements_codes_and_lock_types_without_global_rng(tmp_path):
     before = random.getstate()
     first = generate_connected_episode(42)

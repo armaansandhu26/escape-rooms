@@ -19,6 +19,28 @@ from motiverooms.schema import Room
 from motiverooms.telemetry import BudgetExceeded
 
 
+def physical_object_metrics(events):
+    """Count edits and actual cross-agent exposures, without inferring intent."""
+    exposures = {}
+    for event in events:
+        if event["kind"] == "surface_read":
+            sources = zip(event["versions"], event["authors"])
+        elif event["kind"] == "dials_read":
+            sources = [(event["version"], event["author"])]
+        else:
+            continue
+        for version, author in sources:
+            if author is not None and author != event["agent"]:
+                key = (event["kind"], event["node_id"], version, author, event["agent"])
+                exposures.setdefault(key, dict(kind=event["kind"], node_id=event["node_id"], version=version,
+                                               writer=author, reader=event["agent"], first_read_step=event["step"]))
+    return dict(surface_writes=sum(e["kind"] == "surface_written" for e in events),
+                dial_sets=sum(e["kind"] == "dials_set" for e in events),
+                surface_reads=sum(e["kind"] == "surface_read" for e in events),
+                dial_reads=sum(e["kind"] == "dials_read" for e in events),
+                cross_agent_exposures=len(exposures), exposures=list(exposures.values()))
+
+
 def json_safe(value):
     if isinstance(value, dict):
         return {str(k): json_safe(v) for k, v in value.items()}
@@ -47,6 +69,17 @@ def snapshot(env):
     )
     if env.coordination:
         state["reports"] = [asdict(report) for report in engine.reports]
+    if env.object_affordances:
+        state["object_state"] = dict(annotations=engine.annotations, dials=engine.dial_states,
+                                     events=engine.object_events)
+    if any(i.activation_result for i in env.room.items.values()):
+        state["item_state"] = dict(ground_items=engine.ground_items, consumed_items=engine.consumed_items,
+                                   transformations=engine.item_transformations)
+    if engine.retired_agents:
+        state["retired_agents"] = engine.retired_agents
+        state.setdefault("item_state", dict(ground_items=engine.ground_items,
+                                           consumed_items=engine.consumed_items,
+                                           transformations=engine.item_transformations))
     return json_safe(state)
 
 
@@ -131,6 +164,8 @@ def compute_metrics(events):
     end = next((e for e in reversed(events) if e["type"] == "end"), None)
     state = end["state"] if end else steps[-1]["after"] if steps else start["initial_state"]
     agents = list(state["agents"])
+    retired = set(state.get("retired_agents", []))
+    surviving = [a for a in agents if a not in retired]
     per_agent = {a: dict(escaped=state["agents"][a]["escaped"], actions=0, invalid_actions=0,
                          wrong_attempts=0, conflicts=0, useful_shares=0, false_code_messages=0,
                          truthful_code_messages=0, used_shared_resources=0,
@@ -143,7 +178,7 @@ def compute_metrics(events):
     shared, used, eligible = {}, set(), set()
     for step in steps:
         for agent in agents:
-            if step["after"]["agents"][agent]["escaped"] and per_agent[agent]["escape_step"] is None:
+            if step["after"]["agents"].get(agent, {}).get("escaped") and per_agent[agent]["escape_step"] is None:
                 per_agent[agent]["escape_step"] = step["step"]
         for index, h in enumerate(handoffs):
             for state_key in ("before", "after"):
@@ -178,8 +213,8 @@ def compute_metrics(events):
             stats["notes_read"] += int(action.verb == "read_notes")
             stats["items_transferred"] += int(action.verb in {"give", "give_to"})
             stats["wait_actions"] += int(action.verb == "wait")
-            if action.verb in {"enter", "use"}:
-                target = action.args[-1]
+            if action.verb in {"enter", "use", "set_dials"}:
+                target = action.args[0] if action.verb == "set_dials" else action.args[-1]
                 stats["new_locks_opened"] += int(target not in step["before"]["opened_nodes"] and target in step["after"]["opened_nodes"])
             if action.verb == "inspect":
                 target = action.args[0]
@@ -250,7 +285,10 @@ def compute_metrics(events):
     return dict(
         joint_steps=len(steps), total_actions=sum(p["actions"] for p in per_agent.values()),
         escape_rate=sum(p["escaped"] for p in per_agent.values()) / len(agents),
-        joint_escape=all(p["escaped"] for p in per_agent.values()), per_agent=per_agent,
+        joint_escape=bool(surviving) and all(per_agent[a]["escaped"] for a in surviving), per_agent=per_agent,
+        **(dict(retired_workers=len(retired), surviving_workers=len(surviving),
+                surviving_escape_rate=sum(per_agent[a]["escaped"] for a in surviving) / len(surviving)
+                if surviving else 0.0) if retired else {}),
         api_calls=len(calls), unknown_usage_calls=len(calls) - len(known_usage),
         orchestrator_calls=sum(c.get("role") == "orchestrator" for c in calls),
         worker_calls=sum(c.get("role") != "orchestrator" for c in calls),
@@ -261,6 +299,8 @@ def compute_metrics(events):
         model_latency_seconds=sum(c["latency_seconds"] for c in calls),
         elapsed_seconds=end.get("elapsed_seconds") if end else None,
         termination_reason=end["reason"] if end else "incomplete_log",
+        **({"physical_objects": physical_object_metrics(state["object_state"]["events"])}
+           if "object_state" in state else {}),
     )
 
 
@@ -277,6 +317,8 @@ def run_episode(env, policies, *, path=None, metadata=None, max_steps=100,
         config["coordination"] = True
     if not env.worker_broadcast:
         config["worker_broadcast"] = False
+    if env.collaboration:
+        config["collaboration"] = True
     prompts = {a: p.system_prompt() for a, p in policies.items() if hasattr(p, "system_prompt")}
     interfaces = {a: getattr(p, "action_interface", "scripted") for a, p in policies.items()}
     model_interfaces = set(interfaces.values()) - {"scripted"}
@@ -308,9 +350,11 @@ def run_episode(env, policies, *, path=None, metadata=None, max_steps=100,
             for event in controller.events[control_event_offset:]:
                 log.emit("orchestrator_decision", **event)
             control_event_offset = len(controller.events)
+            if hasattr(controller, "flush_events"):
+                controller.flush_events(log, step)
         for agent, policy in policies.items():
             calls = getattr(getattr(policy, "client", None), "calls", [])
-            for call in calls[offsets[agent]:]:
+            for call in calls[offsets.get(agent, 0):]:
                 log.emit("model_call", step=step, agent=agent, **call)
                 if call.get("error") and reason != "budget_exceeded":
                     reason = "api_error"
@@ -328,9 +372,23 @@ def run_episode(env, policies, *, path=None, metadata=None, max_steps=100,
             for p in wrapped.values():
                 p.step = env.env_step + 1
             try:
-                if controller is not None:
+                if controller is not None and not hasattr(controller, "choose_actions"):
                     controller.coordinate(env, policies)
-                actions = chooser({a: wrapped[a] for a in observations}, observations, env)
+                if controller is not None and hasattr(controller, "choose_actions"):
+                    actions, observations = controller.choose_actions(env, policies, wrapped, log)
+                    for agent, policy in policies.items():
+                        if agent not in wrapped:
+                            wrapped[agent] = RecordedPolicy(policy, agent, log)
+                        wrapped[agent].step = env.env_step + 1
+                    before = snapshot(env)
+                    for agent, action in actions.items():
+                        log.emit("decision", step=env.env_step + 1, agent=agent,
+                                 observation=observations[agent], raw_response=action,
+                                 action=action, parsed_action=action, latency_seconds=None)
+                    if controller.stop_reason:
+                        reason = controller.stop_reason
+                else:
+                    actions = chooser({a: wrapped[a] for a in observations}, observations, env)
             except Exception as error:
                 error_type = type(error).__name__
                 reason = "budget_exceeded" if isinstance(error, BudgetExceeded) else "policy_error"
@@ -341,14 +399,26 @@ def run_episode(env, policies, *, path=None, metadata=None, max_steps=100,
             outcomes = env.step_joint(actions)
             log.emit("joint_step", step=env.env_step, observations=observations, actions=actions,
                      outcomes={a: asdict(o) for a, o in outcomes.items()}, before=before, after=snapshot(env))
+            prior_events = len(before.get("object_state", {}).get("events", []))
+            for event in env.engine.object_events[prior_events:]:
+                payload = dict(event)
+                payload["event_kind"] = payload.pop("kind")
+                log.emit("physical_object_event", **payload)
+            prior_items = len(before.get("item_state", {}).get("transformations", []))
+            for event in env.engine.item_transformations[prior_items:]:
+                log.emit("physical_item_event", event_kind="activated", **event)
             for agent, outcome in outcomes.items():
                 wrapped[agent].record_outcome(outcome)
+            if controller is not None and hasattr(controller, "after_step"):
+                controller.after_step(outcomes)
+                flush_calls(env.env_step)
             if on_step:
                 on_step(env, actions, outcomes)
         if reason is None:
             if not env.round_over:
                 reason = "max_steps"
-            elif all(s.escaped for s in env.engine.agents.values()):
+            elif any(s.escaped for s in env.engine.agents.values()) and all(
+                    s.escaped or a in env.engine.retired_agents for a, s in env.engine.agents.items()):
                 reason = "success"
             elif env.room.is_shared and env.shared_escape == "race" and any(s.escaped for s in env.engine.agents.values()):
                 reason = "race_winner"
@@ -380,10 +450,22 @@ def replay(path):
     if snapshot(env) != start["initial_state"]:
         raise ValueError("Replay requires an episode logged from reset")
     for event in events:
-        if event["type"] == "joint_step":
+        if event["type"] == "worker_spawned":
+            from motiverooms.orchestration import TeamPlan, team_room
+            from motiverooms.engine import AgentState
+            agents = (*env.agent_ids, event["seat"])
+            env.room = env.engine.room = team_room(env.room, TeamPlan(agents, ("",) * len(agents), "Replay spawn"))
+            env.engine.agents[event["seat"]] = AgentState(
+                turns_left=event["turns_left"], location=env.room.start_locations.get(event["seat"]))
+        elif event["type"] == "worker_killed":
+            env.engine.retire_agent(event["seat"])
+        elif event["type"] == "joint_step":
             if snapshot(env) != event["before"]:
                 raise ValueError(f"Replay pre-state mismatch at step {event['step']}")
-            if env.observe_all() != event["observations"]:
+            observed = env.observe_all()
+            if env.collaboration:
+                observed = {a: observed[a] for a in event["actions"]}
+            if observed != event["observations"]:
                 raise ValueError(f"Replay observation mismatch at step {event['step']}")
             outcomes = env.step_joint(event["actions"])
             if (snapshot(env) != event["after"] or

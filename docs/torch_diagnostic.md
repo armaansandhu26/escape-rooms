@@ -1,5 +1,9 @@
 # Torch diagnostic and controlled exploration retry
 
+This page preserves the historical fixed-station condition. New version 2 runs
+and v6 configs use [portable items](portable_items.md) instead. Explicitly select
+`torch_affordance: explicit_station` to reproduce these earlier mechanics.
+
 The subsequent [v4 active coordination retry](active_coordination.md) addresses
 the observed exploration/assignment deadlock with two to four workers. The
 commands below retain the earlier v3 conditions for comparison.
@@ -9,7 +13,7 @@ on the station, and take the working UV torch it reveals. The working torch is
 portable. The station keeps the existing `unpowered_torch` identifier, so tool
 schemas, engine mechanics and saved action formats remain compatible.
 
-New varied episodes explicitly describe this distinction. Original generator
+The fixed-station comparison explicitly describes this distinction. Original generator
 version 1 retains its original wording by default. The clarified three-room
 comparison changes only the drawer/station descriptions and protocol identity;
 object locations, lock requirements, codes and constructive actions stay fixed.

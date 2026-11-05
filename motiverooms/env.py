@@ -27,6 +27,7 @@ class MotiveRoomsEnv:
     communication: str = "enabled"
     coordination: bool = False
     worker_broadcast: bool = True
+    collaboration: bool = False
     engine: RoomEngine = field(init=False)
     env_step: int = field(init=False, default=0)
 
@@ -47,6 +48,9 @@ class MotiveRoomsEnv:
             raise ValueError("Disabled communication requires private partner actions")
         if self.coordination and self.communication == "disabled":
             raise ValueError("Orchestration requires enabled communication; use a fixed team for communication-off controls")
+        if self.collaboration and (not self.coordination or self.communication != "enabled"
+                                   or self.worker_broadcast or self.partner_actions != "private"):
+            raise ValueError("Collaboration requires coordination, enabled communication, no broadcast and private actions")
         if self.observation_version not in {"v1", "v2", "v3"}:
             raise ValueError(f"Unknown observation version: {self.observation_version}")
         self.reset()
@@ -67,6 +71,13 @@ class MotiveRoomsEnv:
     def agent_ids(self) -> tuple[AgentId, ...]:
         return tuple(self.room.wings)
 
+    @property
+    def object_affordances(self) -> tuple[str, ...]:
+        return tuple(name for name, enabled in (
+            ("write_on", any(n.writing_capacity for n in self.room.nodes)),
+            ("set_dials", any(n.dial_alphabet for n in self.room.nodes)),
+        ) if enabled)
+
     def active_agents(self) -> tuple[AgentId, ...]:
         return tuple(
             agent
@@ -77,6 +88,11 @@ class MotiveRoomsEnv:
 
     @property
     def round_over(self) -> bool:
+        # The controller may replace its last retired worker before the horizon.
+        if (self.collaboration and self.engine.retired_agents
+                and set(self.agent_ids) == self.engine.retired_agents
+                and self.env_step < self.turn_budget):
+            return False
         if (
             self.room.is_shared
             and self.engine.shared_escape == "race"
@@ -100,7 +116,9 @@ class MotiveRoomsEnv:
                 "Clue readings and partner actions are private. Communication and item transfers are disabled.",
             )
             observation += "\nCommunication is disabled: say, write_note, read_notes and give are unavailable."
-        if not self.worker_broadcast:
+        if self.collaboration:
+            observation += "\nContact only /root with send_message; collaboration calls do not spend room turns."
+        elif not self.worker_broadcast:
             observation = observation.replace(
                 "Clue readings and partner actions are private; messages and shared notes can convey codes.",
                 "Clue readings and partner actions are private. Worker broadcast is unavailable.",
@@ -114,7 +132,7 @@ class MotiveRoomsEnv:
     def step_joint(self, actions: dict[AgentId, str]) -> dict[AgentId, ActionOutcome]:
         if self.round_over:
             raise ValueError("The round is over")
-        outcomes = self.engine.step_joint(actions)
+        outcomes = self.engine.step_joint(actions, participants=tuple(actions) if self.collaboration else None)
         self.env_step += 1
         return outcomes
 

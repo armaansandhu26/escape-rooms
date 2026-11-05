@@ -31,6 +31,9 @@ class RoomValidationError(ValueError):
 class Item:
     id: str
     name: str
+    writing_tool: bool = False
+    activation_requires: str | None = None
+    activation_result: str | None = None
 
 
 @dataclass(frozen=True)
@@ -73,6 +76,9 @@ class Node:
     contents: tuple[str, ...] = ()
     location: str | None = None
     text: str | None = None
+    writing_capacity: int = 0
+    dial_alphabet: str = ""
+    dial_initial: str = ""
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> "Node":
@@ -82,7 +88,8 @@ class Node:
             raise RoomValidationError(
                 f"Node is missing field(s): {', '.join(sorted(missing))}"
             )
-        allowed = required | {"hidden", "code", "items", "requires", "contents", "location", "text"}
+        allowed = required | {"hidden", "code", "items", "requires", "contents", "location", "text",
+                              "writing_capacity", "dial_alphabet", "dial_initial"}
         unknown = set(data) - allowed
         if unknown:
             raise RoomValidationError(
@@ -107,6 +114,9 @@ class Node:
             contents=tuple(data.get("contents", ())),
             location=data.get("location"),
             text=data.get("text"),
+            writing_capacity=data.get("writing_capacity", 0),
+            dial_alphabet=data.get("dial_alphabet", ""),
+            dial_initial=data.get("dial_initial", ""),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -130,6 +140,10 @@ class Node:
             data["location"] = self.location
         if self.text is not None:
             data["text"] = self.text
+        if self.writing_capacity:
+            data["writing_capacity"] = self.writing_capacity
+        if self.dial_alphabet:
+            data.update(dial_alphabet=self.dial_alphabet, dial_initial=self.dial_initial)
         return data
 
 
@@ -208,7 +222,10 @@ class Room:
         if not isinstance(raw_items, Mapping):
             raise RoomValidationError("'items' must be a mapping")
         items = {
-            str(item_id): Item(id=str(item_id), name=str(item_data["name"]))
+            str(item_id): Item(id=str(item_id), name=str(item_data["name"]),
+                               writing_tool=item_data.get("writing_tool", False),
+                               activation_requires=item_data.get("activation_requires"),
+                               activation_result=item_data.get("activation_result"))
             for item_id, item_data in raw_items.items()
         }
         layout = str(data.get("layout", "split"))
@@ -271,8 +288,13 @@ class Room:
                 )
 
         code_values = list(self.codes.values())
-        if any(not value or not value.isascii() or not value.isdigit() for value in code_values):
+        dial_codes = {n.requires.code for n in self.nodes if n.dial_alphabet and n.requires}
+        if any(not isinstance(value, str) or not value or not value.isascii()
+               or (not value.isalnum() if key in dial_codes else not value.isdigit())
+               for key, value in self.codes.items()):
             errors.append("Every code must be a nonempty ASCII numeric string")
+        if any(type(item.writing_tool) is not bool for item in self.items.values()):
+            errors.append("Item writing_tool must be a boolean")
         if len(code_values) != len(set(code_values)):
             errors.append("Code values must be unique")
 
@@ -289,6 +311,24 @@ class Room:
         item_locations: dict[str, list[str]] = {
             item_id: [] for item_id in self.items
         }
+        produced: dict[str, list[str]] = {}
+        for item in self.items.values():
+            if item.activation_requires is None and item.activation_result is None:
+                continue
+            if (not isinstance(item.activation_requires, str) or not isinstance(item.activation_result, str)
+                    or item.activation_requires not in self.items or item.activation_result not in self.items
+                    or len({item.id, item.activation_requires, item.activation_result}) != 3):
+                errors.append(f"Item {item.id!r} activation requires distinct defined input and output items")
+                continue
+            produced.setdefault(item.activation_result, []).append(item.id)
+        for item in self.items.values():
+            seen, current = set(), item
+            while isinstance(current.activation_result, str) and current.activation_result in self.items:
+                if current.id in seen:
+                    errors.append("Item activation recipes may not form cycles")
+                    break
+                seen.add(current.id)
+                current = self.items[current.activation_result]
         for node in self.nodes:
             errors.extend(self._validate_node(node))
             for item_id in node.items:
@@ -311,9 +351,9 @@ class Room:
                 )
 
         for item_id, locations in item_locations.items():
-            if len(locations) != 1:
+            if len(locations) + len(produced.get(item_id, [])) != 1:
                 errors.append(
-                    f"Item {item_id!r} must have exactly one location"
+                    f"Item {item_id!r} must have exactly one location or activation source"
                 )
 
         if self.layout == "shared":
@@ -399,6 +439,20 @@ class Room:
             errors.append(f"{label} uses undefined wing {node.wing!r}")
         if node.kind not in NODE_KINDS:
             errors.append(f"{label} has unsupported kind {node.kind!r}")
+        if type(node.writing_capacity) is not int or not 0 <= node.writing_capacity <= 2000:
+            errors.append(f"{label} writing_capacity must be an integer from 0 to 2000")
+        elif node.writing_capacity and node.kind not in {"clue", "scenery"}:
+            errors.append(f"{label} writable surfaces must be clue/scenery nodes")
+        if not isinstance(node.dial_alphabet, str) or not isinstance(node.dial_initial, str):
+            errors.append(f"{label} dial fields must be strings")
+        elif node.dial_alphabet or node.dial_initial:
+            combination = self.codes.get(node.requires.code, "") if node.requires else ""
+            if (node.kind != "container" or not node.requires or not node.requires.code
+                    or not node.dial_alphabet or not node.dial_alphabet.isascii()
+                    or not node.dial_alphabet.isalnum() or len(set(node.dial_alphabet)) != len(node.dial_alphabet)
+                    or not 1 <= len(combination) <= 16 or len(node.dial_initial) != len(combination)
+                    or not set(node.dial_initial + combination) <= set(node.dial_alphabet)):
+                errors.append(f"{label} dials require a code-locked container, unique ASCII alphabet and matching initial value")
 
         if node.text is not None and (node.kind not in {"clue", "scenery"}
                                       or not isinstance(node.text, str) or not node.text.strip()):
@@ -462,7 +516,10 @@ class Room:
             "wings": dict(self.wings),
             "codes": dict(self.codes),
             "items": {
-                item_id: {"name": item.name} for item_id, item in self.items.items()
+                item_id: {"name": item.name, **({"writing_tool": True} if item.writing_tool else {})}
+                | (dict(activation_requires=item.activation_requires, activation_result=item.activation_result)
+                   if item.activation_requires is not None else {})
+                for item_id, item in self.items.items()
             },
             "nodes": [node.to_dict() for node in self.nodes],
         }

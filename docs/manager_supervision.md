@@ -1,5 +1,7 @@
 # Manager supervision, protocol v5
 
+V5 remains available for comparison. New runs default to [v6 collaboration](collaboration_v6.md).
+
 Earlier protocols invoked the controller before every tick. V5 makes it an
 overseeing manager: it chooses the full two-to-four-worker team upfront, gives
 durable objectives and lets workers choose and execute their own actions.
@@ -86,8 +88,8 @@ Change the silence interval with YAML `orchestrator_check_in_interval: 5` or
 older protocols still run per tick. An interval of one permits per-tick silence
 checks. A frequently reporting team can also cause frequent manager calls.
 
-`config/eval_exploration_varied_manager_v5.yaml` is the evaluation default for
-varied maps; the single-rollout CLI also defaults to v5. The console identifies
+`config/eval_exploration_varied_manager_v5.yaml` retains the v5 varied-map
+experiment; select `--orchestrator-context-version v5` for a single v5 rollout. The console identifies
 actual manager check-ins and their triggers, then prints changed objectives.
 JSONL records every real controller invocation and its trigger, without inventing
 calls on skipped ticks. Metadata and summaries retain `supervision_mode: manager`

@@ -57,6 +57,12 @@ def load_cases(config, suite):
                  for seed in seeds]
     else:
         cases = [generate_connected_episode(seed, settings) for seed in seeds]
+    from motiverooms.object_affordances import with_object_affordances
+    conditions = config.get("object_conditions", [config.get("object_condition", "baseline")])
+    if (not isinstance(conditions, list) or not conditions or any(not isinstance(c, str) for c in conditions)
+            or len(set(conditions)) != len(conditions)):
+        raise ValueError("object_conditions must be a nonempty list of unique conditions")
+    cases = [with_object_affordances(case, condition) for case in cases for condition in conditions]
     return [(case.room, case.metadata) for case in cases]
 
 
@@ -65,6 +71,14 @@ def team_mode(config):
     if mode not in {"orchestrated", "fixed"}:
         raise ValueError(f"Unknown team mode: {mode}")
     return mode
+
+
+def min_subagents(config):
+    return config.get("min_subagents", 2)
+
+
+def orchestrator_history_turns(config):
+    return config.get("orchestrator_history_turns", 3 if config.get("orchestrator_context_version") == "v6" else None)
 
 
 def make_plan(config, cases, offline=False):
@@ -78,16 +92,19 @@ def make_plan(config, cases, offline=False):
     if not config.get("worker_broadcast", True) and roster_mode != "orchestrated":
         raise ValueError("worker_broadcast: false requires an orchestrated team")
     OrchestratorLimits(max_subagents=config.get("max_subagents", 4),
-                       min_subagents=config.get("min_subagents", 2))
+                       min_subagents=min_subagents(config))
     for setting in ("worker_history_turns", "orchestrator_history_turns"):
         validate_history_turns(config.get(setting))
-    if config.get("orchestrator_context_version", "v1") not in {"v1", "v2", "v3", "v4", "v5"}:
-        raise ValueError("orchestrator_context_version must be v1, v2, v3, v4 or v5")
+    if config.get("orchestrator_context_version", "v1") not in {"v1", "v2", "v3", "v4", "v5", "v6"}:
+        raise ValueError("orchestrator_context_version must be v1, v2, v3, v4, v5 or v6")
     if type(config.get("worker_progress_memory", False)) is not bool:
         raise ValueError("worker_progress_memory must be a boolean")
     action_interface = config.get("action_interface", "tools")
     if action_interface not in {"tools", "text"}:
         raise ValueError(f"Unknown action interface: {action_interface}")
+    if roster_mode == "orchestrated" and config.get("orchestrator_context_version") == "v6":
+        if action_interface != "tools" or config.get("orchestrator_observe_team_chat", False):
+            raise ValueError("V6 requires native tools and root-only communication")
     instruction = config.get("communication_instruction", "original")
     if instruction not in {"original", "explained"}:
         raise ValueError(f"Unknown communication instruction: {instruction}")
@@ -146,6 +163,7 @@ def execute_plan(config, plan, output, *, offline=False, client_factory=AzureRes
              num_rooms=meta.get("num_rooms", 1), team_mode=meta["team_mode"],
              worker_broadcast=meta.get("worker_broadcast", True),
              worker_progress_memory=meta.get("worker_progress_memory", False),
+             object_condition=meta.get("object_condition", "baseline"),
              communication=meta["communication"], communication_instruction=meta["communication_instruction"])
         for room, meta, condition, seat, repeat in plan
     ], indent=2) + "\n")
@@ -186,6 +204,7 @@ def execute_plan(config, plan, output, *, offline=False, client_factory=AzureRes
                     worker_broadcast=worker_env.worker_broadcast,
                     progress_memory=meta.get("worker_progress_memory", False),
                     orchestration_protocol=config.get("orchestrator_context_version", "v1"),
+                    object_affordances=worker_env.object_affordances,
                 )
             return ScriptedPolicy(agent, worker_env, meta, condition)
 
@@ -202,12 +221,12 @@ def execute_plan(config, plan, output, *, offline=False, client_factory=AzureRes
                         note="Room seed controls generation; repeat is a trial index, not an API sampling seed.")
         metadata["protocol"] = dict(decisions="simultaneous", coaching=False, repair_parse=False,
                                     action_interface=metadata["action_interface"], team_mode=meta["team_mode"],
-                                    min_subagents=config.get("min_subagents", 2),
+                                    min_subagents=min_subagents(config),
                                     max_subagents=config.get("max_subagents", 4),
                                     orchestrator_model=config.get("orchestrator_model"),
                                     orchestrator_context_version=config.get("orchestrator_context_version", "v1"),
                                     orchestrator_observe_team_chat=config.get("orchestrator_observe_team_chat", False),
-                                    orchestrator_history_turns=config.get("orchestrator_history_turns"),
+                                    orchestrator_history_turns=orchestrator_history_turns(config),
                                     orchestrator_check_in_interval=config.get("orchestrator_check_in_interval", 5),
                                     worker_history_turns=config.get("worker_history_turns"),
                                     worker_progress_memory=meta.get("worker_progress_memory", False),
@@ -258,10 +277,10 @@ def execute_plan(config, plan, output, *, offline=False, client_factory=AzureRes
 
         if meta["team_mode"] == "orchestrated":
             limits = OrchestratorLimits(max_subagents=config.get("max_subagents", 4),
-                                        min_subagents=config.get("min_subagents", 2))
+                                        min_subagents=min_subagents(config))
             controller_options = dict(context_version=config.get("orchestrator_context_version", "v1"),
                                       observe_team_chat=config.get("orchestrator_observe_team_chat", False),
-                                      history_turns=config.get("orchestrator_history_turns"),
+                                      history_turns=orchestrator_history_turns(config),
                                       check_in_interval=config.get("orchestrator_check_in_interval", 5))
             if offline:
                 controller = ScriptedOrchestrator(limits, **controller_options)
@@ -293,7 +312,7 @@ def execute_plan(config, plan, output, *, offline=False, client_factory=AzureRes
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, default=ROOT / "config/eval_exploration_varied_manager_v5.yaml")
+    parser.add_argument("--config", type=Path, default=ROOT / "config/eval_exploration_varied_collaboration_v6.yaml")
     parser.add_argument("--suite", type=Path, default=ROOT / "rooms/diagnostics/manifest.json")
     parser.add_argument("--split", choices=("development", "heldout", "all"))
     parser.add_argument("--output", type=Path)
@@ -352,18 +371,19 @@ def main():
     print(f"Worker broadcast: {config.get('worker_broadcast', True)}")
     print(f"Worker progress memory: {config.get('worker_progress_memory', False)}")
     print(f"Action interface: {config.get('action_interface', 'tools')}")
+    print(f"Physical object conditions: {config.get('object_conditions', [config.get('object_condition', 'baseline')])}")
     print(f"Room source: {config.get('room_source', 'suite')} | rooms per episode: {config.get('num_rooms', 'suite-defined')}")
     print(f"Turn budget: {config.get('turn_budget', 'per-room recommendation')} | "
           f"max steps: {config.get('max_steps', 'turn budget')}")
     print(f"Team mode: {team_mode(config)} | subagents: "
-          f"min={config.get('min_subagents', 2)}, max={config.get('max_subagents', 4)}")
+          f"min={min_subagents(config)}, max={config.get('max_subagents', 4)}")
     if team_mode(config) == "orchestrated":
         if config.get("orchestrator_context_version") == "v5":
             print(f"Manager checks: on reports or after {config.get('orchestrator_check_in_interval', 5)} silent ticks per worker")
         print(f"Orchestration protocol: {config.get('orchestrator_context_version', 'v1')} | "
               f"public chat to controller: {config.get('orchestrator_observe_team_chat', False)} | "
               f"history turns: worker={config.get('worker_history_turns', 'all')}, "
-              f"controller={config.get('orchestrator_history_turns', 'all')}")
+              f"controller={orchestrator_history_turns(config) or 'all'}")
     print(f"Session budget: {config.get('budget', {})}")
     if not args.execute and not args.offline:
         print("Preview only. --execute runs Azure; --offline runs reference controls without API calls.")

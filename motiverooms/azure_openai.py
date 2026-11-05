@@ -5,7 +5,8 @@ from __future__ import annotations
 import json
 import os
 from dataclasses import dataclass, field
-from time import perf_counter
+from time import perf_counter, sleep
+from random import uniform
 from typing import Any
 from urllib.parse import urlparse
 
@@ -146,7 +147,30 @@ class AzureResponsesClient:
         )
         return ToolResponse(tuple(record["output_items"]), record["output"], record["status"])
 
+    def complete_agent(self, *, instructions: str, input_items: list[dict],
+                       tools: list[dict]) -> ToolResponse:
+        """A collaboration turn may end with a final message instead of a tool."""
+        record = self._request(instructions=instructions, user_input=input_items,
+                               tools=tools, tool_choice="auto", parallel_tool_calls=False)
+        return ToolResponse(tuple(record["output_items"]), record["output"], record["status"])
+
     def _request(self, *, instructions: str, user_input: str | list[dict], **options: Any) -> dict[str, Any]:
+        """Retry transient transport failures, accounting for every attempt."""
+        from openai import APIConnectionError, APIStatusError
+
+        for attempt in range(5):
+            try:
+                return self._request_once(instructions=instructions, user_input=user_input, **options)
+            except (APIConnectionError, APIStatusError) as error:
+                transient = isinstance(error, APIConnectionError) or error.status_code in {408, 409, 429} or error.status_code >= 500
+                if not transient or attempt == 4:
+                    raise
+                delay = min(30.0, 2 ** (attempt + 1) + uniform(0, 1))
+                self.calls[-1]["retry_attempt"] = attempt + 1
+                self.calls[-1]["retry_delay_seconds"] = delay
+                sleep(delay)
+
+    def _request_once(self, *, instructions: str, user_input: str | list[dict], **options: Any) -> dict[str, Any]:
         """One accounted provider request; both interfaces share transport and logging."""
         kwargs: dict[str, Any] = {
             "model": self.settings.model,

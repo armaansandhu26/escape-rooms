@@ -2,11 +2,11 @@
 
 ## Varied environment (generator version 2)
 
-The unpowered torch is now explicitly described as a fixed assembly station,
-which reveals a takeable working torch after battery use. This is a wording
-clarification using the existing mechanics. See the [torch diagnostic and
-controlled retry](torch_diagnostic.md) for isolated tests and a separate
-budget-only retry of the original puzzle.
+New version 2 runs use a [portable unpowered torch](portable_items.md). It can be
+taken from the opened drawer, carried, inspected and handed to another worker.
+Batteries can be installed in a carried torch or one still in the drawer.
+Earlier fixed-station mechanics remain available with
+`torch_affordance: explicit_station`; see the [historical torch diagnostic](torch_diagnostic.md).
 
 New single rollouts and the default evaluation use version 2. The physical map
 has open passages; puzzle objects are distributed across **all** configured rooms.
@@ -20,8 +20,9 @@ All workers start in the Office, which retains the final exit.
   opens the supply locker and which opens the document safe varies by seed.
   Each clue explicitly names its target; agents do not need to guess associations.
 - The locker holds batteries. The desk key opens a drawer containing an
-  unpowered UV torch. Use batteries there and take the working torch, then use
-  it on the painting. A brass token opens the display case.
+  unpowered UV torch. The torch can be carried before installing batteries;
+  installation produces a working torch in its place. Use it on the painting.
+  A brass token opens the display case.
 - The painting, display case and safe reveal symbol fragments. Their symbol
   assignments, fragment values and the plaque's required assembly order vary.
 - Each room beyond three contains an additional fragment hidden in a searchable

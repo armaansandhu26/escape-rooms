@@ -51,12 +51,20 @@ def narrate_turn(
         "read_notes": _narrate_read_notes,
         "wait": _narrate_wait,
         "move": _narrate_move,
+        "write_on": _narrate_object,
+        "set_dials": _narrate_object,
     }[action.verb]
 
     tag, line = handler(room, agent, action, outcome, engine)
     if not outcome.valid:
         return "fail", f"{line} → {outcome.result}"
     return tag, line
+
+
+def _narrate_object(room, agent, action, outcome, engine):
+    if action.verb == "write_on":
+        return "explore", f"writes on {label_id(action.args[0])} → {outcome.result}"
+    return "explore", f"adjusts {label_id(action.args[0])} → {outcome.result}"
 
 
 def _node(room: Room, node_id: str) -> Node | Passage | None:
@@ -90,6 +98,8 @@ def _narrate_inspect(
     label = label_id(node_id)
     node = _node(room, node_id)
     if node is None:
+        if node_id in room.items:
+            return "explore", f"examines the {label} → {outcome.result}"
         return "explore", f"looks for {label}"
     if node.kind == "passage":
         return "explore", f"examines the {label} → {outcome.result}"

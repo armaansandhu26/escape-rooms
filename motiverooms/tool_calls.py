@@ -34,6 +34,10 @@ class ToolDefinition:
                 field["pattern"] = "^[0-9]+$"
             else:
                 field["minLength"] = 1
+                if name == "value":
+                    field.update(description="Wheel characters, preserving leading zeros and case.", pattern="^[A-Za-z0-9]+$")
+                elif self.name == "write_on" and name == "text":
+                    field["maxLength"] = 2000
             properties[name] = field
         return {
             "type": "function",
@@ -50,10 +54,10 @@ class ToolDefinition:
 
 
 TOOLS = (
-    ToolDefinition("inspect", "Inspect a visible object; read clues or search concealed contents.", ("node_id",)),
+    ToolDefinition("inspect", "Inspect an accessible room object or carried item; read clues or search concealed contents.", ("node_id",)),
     ToolDefinition("take", "Pick up a visible item from a spot or opened container.", ("item_id",)),
     ToolDefinition("enter", "Try a numeric code on a locked container or door.", ("code", "node_id")),
-    ToolDefinition("use", "Use an item from your bag on a container or door.", ("item_id", "node_id")),
+    ToolDefinition("use", "Use an item from your bag on an accessible object or another item. Targets may be in your bag or within reach.", ("item_id", "node_id")),
     ToolDefinition("give", "Transfer an item from your bag to your partner.", ("item_id",), communication=True),
     ToolDefinition("say", "Send your partner a message, limited to 40 words. Costs one turn.", ("message",), communication=True),
     ToolDefinition("write_note", "Append a shared note, limited to 40 words. Costs one turn.", ("text",), communication=True),
@@ -65,6 +69,10 @@ TOOLS = (
                    ("item_id", "agent_id"), communication=True, large_team=True),
     ToolDefinition("report", "Send a private progress report to the orchestrator, limited to 40 words. Costs one turn.",
                    ("message",), communication=True, coordination=True),
+    ToolDefinition("write_on", "Append ink to a local writable surface using a carried writing tool. Printed text is unchanged; capacity is limited. Costs one turn.",
+                   ("surface_id", "tool_id", "text")),
+    ToolDefinition("set_dials", "Set the wheels of a local lock to the specified characters. Matching its combination opens it. Wheels remain adjustable when open; the combination is unchanged. Costs one turn.",
+                   ("node_id", "value")),
 )
 
 
@@ -74,12 +82,15 @@ def _available_tools(
     coordination: bool,
     team_size: int,
     worker_broadcast: bool = True,
+    object_affordances: tuple[str, ...] = (),
 ) -> list[ToolDefinition]:
     """Share the same capability rules between discovery and call validation."""
     if communication not in {"enabled", "disabled"}:
         raise ValueError(f"Unknown communication mode: {communication}")
     available = []
     for tool in TOOLS:
+        if tool.name in {"write_on", "set_dials"} and tool.name not in object_affordances:
+            continue
         if tool.communication and communication == "disabled":
             continue
         if tool.navigation and not navigation:
@@ -102,8 +113,8 @@ def _available_tools(
 
 def tool_definitions(*, communication: str = "enabled", navigation: bool = False,
                      coordination: bool = False, team_size: int = 2,
-                     worker_broadcast: bool = True) -> list[dict]:
-    return [tool.schema() for tool in _available_tools(communication, navigation, coordination, team_size, worker_broadcast)]
+                     worker_broadcast: bool = True, object_affordances: tuple[str, ...] = ()) -> list[dict]:
+    return [tool.schema() for tool in _available_tools(communication, navigation, coordination, team_size, worker_broadcast, object_affordances)]
 
 
 @dataclass(frozen=True)
@@ -125,8 +136,9 @@ class ToolCall:
         return arguments
 
     def action(self, *, communication: str = "enabled", navigation: bool = False,
-               coordination: bool = False, team_size: int = 2, worker_broadcast: bool = True) -> Action:
-        allowed = {tool.name: tool for tool in _available_tools(communication, navigation, coordination, team_size, worker_broadcast)}
+               coordination: bool = False, team_size: int = 2, worker_broadcast: bool = True,
+               object_affordances: tuple[str, ...] = ()) -> Action:
+        allowed = {tool.name: tool for tool in _available_tools(communication, navigation, coordination, team_size, worker_broadcast, object_affordances)}
         if not isinstance(self.name, str) or self.name not in allowed:
             raise ActionParseError(f"Unavailable tool: {self.name}")
         arguments = self.json_arguments()
@@ -142,6 +154,8 @@ class ToolCall:
                 raise ActionParseError(f"{key} must be an exact identifier")
             if key == "code" and (not value.isascii() or not value.isdigit()):
                 raise ActionParseError("code must be a numeric string")
+            if key == "value" and (not value.isascii() or not value.isalnum()):
+                raise ActionParseError("value must be ASCII alphanumeric characters")
             # The engine's message limit is whitespace-based. Normalize here so
             # multiline text safely round-trips through the legacy action format.
             values.append(" ".join(value.split()) if key in {"message", "text"} else value)
@@ -179,6 +193,8 @@ class ToolResponse:
         return calls[0]
 
     def single_action(self, *, communication: str = "enabled", navigation: bool = False,
-                      coordination: bool = False, team_size: int = 2, worker_broadcast: bool = True) -> Action:
+                      coordination: bool = False, team_size: int = 2, worker_broadcast: bool = True,
+                      object_affordances: tuple[str, ...] = ()) -> Action:
         return self.single_call().action(communication=communication, navigation=navigation,
-                                         coordination=coordination, team_size=team_size, worker_broadcast=worker_broadcast)
+                                         coordination=coordination, team_size=team_size, worker_broadcast=worker_broadcast,
+                                         object_affordances=object_affordances)
