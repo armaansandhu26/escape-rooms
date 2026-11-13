@@ -3,6 +3,7 @@ import pytest
 from motiverooms.benchmark_policies import ScriptedPolicy
 from motiverooms.env import MotiveRoomsEnv
 from motiverooms.generator import generate_room
+from motiverooms.joint_step import TAKE_CONFLICT_MESSAGE
 
 
 @pytest.mark.parametrize("kind", ["honest", "silent"])
@@ -41,7 +42,8 @@ def test_reactive_partner_pair_solves_diagnostic_rooms(family, kind):
         outcomes = env.step_joint(actions)
         assert all(o.result != "wrong" for o in outcomes.values())
         # Two independent policies can still choose the same object in a tick.
-        assert all(o.valid or o.result in {"Someone else took it this step.", "That node is already open."} for o in outcomes.values())
+        assert all(o.valid or o.result in {TAKE_CONFLICT_MESSAGE, "That node is already open."}
+                   for o in outcomes.values())
     assert all(s.escaped for s in env.engine.agents.values())
 
 

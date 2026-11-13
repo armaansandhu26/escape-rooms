@@ -1,0 +1,1436 @@
+{
+  "generator": "exploration_rooms",
+  "generator_version": 5,
+  "seed": 42,
+  "num_rooms": 16,
+  "family": "exploration_rooms",
+  "profile": "intertwined",
+  "topology": "open_service_network",
+  "torch_affordance": "portable",
+  "split": "generated",
+  "handoffs": [],
+  "modules": [
+    {
+      "family": "circuit",
+      "badge": "Nettle",
+      "location": "room_11",
+      "target": "apparatus_98157",
+      "task": "instrument_face_59844",
+      "evidence": [
+        "technical_record_28862",
+        "technical_record_77923"
+      ],
+      "tile": "calibration_tile_66583",
+      "cover": null,
+      "instrument": null,
+      "parents": []
+    },
+    {
+      "family": "signal",
+      "badge": "Kestrel",
+      "location": "room_13",
+      "target": "apparatus_40827",
+      "task": "instrument_face_95782",
+      "evidence": [
+        "technical_record_89302",
+        "technical_record_39782"
+      ],
+      "tile": "calibration_tile_87603",
+      "cover": null,
+      "instrument": null,
+      "parents": []
+    },
+    {
+      "family": "circuit",
+      "badge": "Orchid",
+      "location": "room_2",
+      "target": "apparatus_25074",
+      "task": "instrument_face_31251",
+      "evidence": [
+        "technical_record_34087",
+        "technical_record_19406"
+      ],
+      "tile": "calibration_tile_62604",
+      "cover": null,
+      "instrument": null,
+      "parents": []
+    },
+    {
+      "family": "archive",
+      "badge": "Hazel",
+      "location": "room_9",
+      "target": "apparatus_80785",
+      "task": "instrument_face_36647",
+      "evidence": [
+        "technical_record_35329",
+        "technical_record_88922"
+      ],
+      "tile": "calibration_tile_96459",
+      "cover": null,
+      "instrument": null,
+      "parents": []
+    },
+    {
+      "family": "valves",
+      "badge": "Birch",
+      "location": "room_6",
+      "target": "apparatus_15417",
+      "task": "instrument_face_52080",
+      "evidence": [
+        "technical_record_72740",
+        "technical_record_61932"
+      ],
+      "tile": "calibration_tile_67517",
+      "cover": "diagnostic_fixture_14499",
+      "instrument": "uv_torch",
+      "parents": [
+        "apparatus_98157",
+        "apparatus_40827",
+        "apparatus_25074"
+      ]
+    },
+    {
+      "family": "signal",
+      "badge": "Pine",
+      "location": "room_8",
+      "target": "apparatus_24474",
+      "task": "instrument_face_34934",
+      "evidence": [
+        "technical_record_77113",
+        "technical_record_64902"
+      ],
+      "tile": "calibration_tile_17492",
+      "cover": "diagnostic_fixture_23589",
+      "instrument": "mounted_lens",
+      "parents": [
+        "apparatus_98157",
+        "apparatus_80785"
+      ]
+    },
+    {
+      "family": "valves",
+      "badge": "Fern",
+      "location": "room_1",
+      "target": "apparatus_90870",
+      "task": "instrument_face_18979",
+      "evidence": [
+        "technical_record_90885",
+        "technical_record_86559"
+      ],
+      "tile": "calibration_tile_79367",
+      "cover": "diagnostic_fixture_92790",
+      "instrument": "mounted_lens",
+      "parents": [
+        "apparatus_98157",
+        "apparatus_15417"
+      ]
+    },
+    {
+      "family": "optics",
+      "badge": "Dahlia",
+      "location": "room_4",
+      "target": "apparatus_20293",
+      "task": "instrument_face_73836",
+      "evidence": [
+        "technical_record_66564",
+        "technical_record_46820"
+      ],
+      "tile": "calibration_tile_93959",
+      "cover": "diagnostic_fixture_47244",
+      "instrument": "mounted_lens",
+      "parents": [
+        "apparatus_98157"
+      ]
+    },
+    {
+      "family": "optics",
+      "badge": "Aster",
+      "location": "room_15",
+      "target": "apparatus_96071",
+      "task": "instrument_face_65106",
+      "evidence": [
+        "technical_record_45059",
+        "technical_record_47217"
+      ],
+      "tile": "calibration_tile_22177",
+      "cover": "diagnostic_fixture_64021",
+      "instrument": "working_meter",
+      "parents": [
+        "apparatus_98157",
+        "apparatus_40827"
+      ]
+    },
+    {
+      "family": "timing",
+      "badge": "Cedar",
+      "location": "room_12",
+      "target": "apparatus_26668",
+      "task": "instrument_face_68950",
+      "evidence": [
+        "technical_record_91379",
+        "technical_record_62232"
+      ],
+      "tile": "calibration_tile_18133",
+      "cover": "diagnostic_fixture_30649",
+      "instrument": "working_meter",
+      "parents": [
+        "apparatus_40827",
+        "apparatus_20293"
+      ]
+    },
+    {
+      "family": "timing",
+      "badge": "Iris",
+      "location": "room_10",
+      "target": "apparatus_97923",
+      "task": "instrument_face_62521",
+      "evidence": [
+        "technical_record_29417",
+        "technical_record_34811"
+      ],
+      "tile": "calibration_tile_49805",
+      "cover": "diagnostic_fixture_39533",
+      "instrument": "mounted_lens",
+      "parents": [
+        "apparatus_98157",
+        "apparatus_20293"
+      ]
+    },
+    {
+      "family": "archive",
+      "badge": "Elm",
+      "location": "room_5",
+      "target": "apparatus_11251",
+      "task": "instrument_face_35616",
+      "evidence": [
+        "technical_record_26286",
+        "technical_record_66785"
+      ],
+      "tile": "calibration_tile_16290",
+      "cover": "diagnostic_fixture_44408",
+      "instrument": "working_meter",
+      "parents": [
+        "apparatus_98157",
+        "apparatus_40827"
+      ]
+    },
+    {
+      "family": "signal",
+      "badge": "Maple",
+      "location": "room_14",
+      "target": "apparatus_28248",
+      "task": "instrument_face_64512",
+      "evidence": [
+        "technical_record_65534",
+        "technical_record_85349"
+      ],
+      "tile": "calibration_tile_67905",
+      "cover": "diagnostic_fixture_13078",
+      "instrument": "working_meter",
+      "parents": [
+        "apparatus_40827",
+        "apparatus_96071"
+      ]
+    },
+    {
+      "family": "optics",
+      "badge": "Ginkgo",
+      "location": "room_7",
+      "target": "apparatus_50818",
+      "task": "instrument_face_78849",
+      "evidence": [
+        "technical_record_25465",
+        "technical_record_60860"
+      ],
+      "tile": "calibration_tile_72061",
+      "cover": "diagnostic_fixture_25821",
+      "instrument": "working_meter",
+      "parents": [
+        "apparatus_98157",
+        "apparatus_40827",
+        "apparatus_25074",
+        "apparatus_24474"
+      ]
+    },
+    {
+      "family": "archive",
+      "badge": "Laurel",
+      "location": "room_16",
+      "target": "apparatus_87699",
+      "task": "instrument_face_72737",
+      "evidence": [
+        "technical_record_24721",
+        "technical_record_48242"
+      ],
+      "tile": "calibration_tile_72533",
+      "cover": "diagnostic_fixture_69210",
+      "instrument": "uv_torch",
+      "parents": [
+        "apparatus_98157"
+      ]
+    },
+    {
+      "family": "archive",
+      "badge": "Juniper",
+      "location": "room_3",
+      "target": "apparatus_84771",
+      "task": "instrument_face_54024",
+      "evidence": [
+        "technical_record_55345",
+        "technical_record_17960"
+      ],
+      "tile": "calibration_tile_52621",
+      "cover": "diagnostic_fixture_68478",
+      "instrument": "uv_torch",
+      "parents": [
+        "apparatus_98157"
+      ]
+    }
+  ],
+  "recipes": [
+    {
+      "body": "torch_body",
+      "component": "battery_pack",
+      "result": "uv_torch"
+    },
+    {
+      "body": "meter_body",
+      "component": "meter_cell",
+      "result": "working_meter"
+    },
+    {
+      "body": "lens_mount",
+      "component": "glass_lens",
+      "result": "mounted_lens"
+    }
+  ],
+  "item_sources": {
+    "pen_a": "equipment_tray",
+    "pen_b": "equipment_tray",
+    "magnetic_wand": "equipment_tray",
+    "torch_body": "service_drawer_28406",
+    "battery_pack": "service_drawer_83188",
+    "meter_body": "service_drawer_89811",
+    "lens_mount": "service_drawer_86109",
+    "glass_lens": "parts_drawer_43998",
+    "meter_cell": "parts_drawer_17538"
+  },
+  "puzzle_families": [
+    "circuit",
+    "optics",
+    "valves",
+    "signal",
+    "archive",
+    "timing"
+  ],
+  "dependency_edges": [
+    [
+      0,
+      4
+    ],
+    [
+      1,
+      4
+    ],
+    [
+      2,
+      4
+    ],
+    [
+      0,
+      5
+    ],
+    [
+      3,
+      5
+    ],
+    [
+      0,
+      6
+    ],
+    [
+      4,
+      6
+    ],
+    [
+      0,
+      7
+    ],
+    [
+      0,
+      8
+    ],
+    [
+      1,
+      8
+    ],
+    [
+      1,
+      9
+    ],
+    [
+      7,
+      9
+    ],
+    [
+      0,
+      10
+    ],
+    [
+      7,
+      10
+    ],
+    [
+      0,
+      11
+    ],
+    [
+      1,
+      11
+    ],
+    [
+      1,
+      12
+    ],
+    [
+      8,
+      12
+    ],
+    [
+      0,
+      13
+    ],
+    [
+      1,
+      13
+    ],
+    [
+      2,
+      13
+    ],
+    [
+      5,
+      13
+    ],
+    [
+      0,
+      14
+    ],
+    [
+      0,
+      15
+    ]
+  ],
+  "structural_signature": "e0db37a096e9999f315134753c641abec0c4e66b21a87c9f89bdb434454b6e47",
+  "note": "Variable DAG, multi-source evidence, live settings and portable instrument assembly. Finite authored grammars remain learnable; use held-out seeds/compositions to measure generalization.",
+  "reference_actions": [
+    "take(pen_a)",
+    "move(room_2)",
+    "move(room_4)",
+    "move(room_6)",
+    "inspect(technical_record_28862)",
+    "move(room_14)",
+    "inspect(technical_record_77923)",
+    "move(room_8)",
+    "move(room_11)",
+    "inspect(instrument_face_59844)",
+    "write_on(apparatus_98157, pen_a, D4-B2; B2-H8; H8-C3)",
+    "inspect(calibration_tile_66583)",
+    "move(room_8)",
+    "move(room_7)",
+    "move(room_10)",
+    "inspect(technical_record_89302)",
+    "move(room_12)",
+    "move(room_14)",
+    "inspect(technical_record_39782)",
+    "move(room_13)",
+    "inspect(instrument_face_95782)",
+    "set_dials(apparatus_40827, 7510)",
+    "inspect(calibration_tile_87603)",
+    "move(room_12)",
+    "move(room_15)",
+    "inspect(technical_record_34087)",
+    "inspect(technical_record_19406)",
+    "move(room_12)",
+    "move(room_13)",
+    "move(room_5)",
+    "move(room_2)",
+    "inspect(instrument_face_31251)",
+    "write_on(apparatus_25074, pen_a, D4-H8; H8-C3; C3-G7)",
+    "inspect(calibration_tile_62604)",
+    "move(room_5)",
+    "move(room_13)",
+    "inspect(technical_record_35329)",
+    "move(room_12)",
+    "move(room_15)",
+    "inspect(technical_record_88922)",
+    "move(room_12)",
+    "move(room_10)",
+    "move(room_7)",
+    "move(room_9)",
+    "inspect(instrument_face_36647)",
+    "set_dials(apparatus_80785, 9032)",
+    "inspect(calibration_tile_96459)",
+    "move(room_7)",
+    "move(room_8)",
+    "move(room_11)",
+    "inspect(technical_record_72740)",
+    "move(room_8)",
+    "move(room_14)",
+    "move(room_13)",
+    "inspect(technical_record_61932)",
+    "move(room_5)",
+    "move(room_2)",
+    "move(room_3)",
+    "inspect(service_drawer_28406)",
+    "take(torch_body)",
+    "move(room_2)",
+    "move(room_4)",
+    "move(room_6)",
+    "move(room_7)",
+    "inspect(service_drawer_83188)",
+    "take(battery_pack)",
+    "use(battery_pack, torch_body)",
+    "move(room_6)",
+    "use(uv_torch, diagnostic_fixture_14499)",
+    "inspect(instrument_face_52080)",
+    "set_dials(apparatus_15417, 221)",
+    "inspect(calibration_tile_67517)",
+    "move(room_7)",
+    "move(room_8)",
+    "move(room_11)",
+    "inspect(technical_record_77113)",
+    "move(room_8)",
+    "move(room_7)",
+    "move(room_9)",
+    "inspect(technical_record_64902)",
+    "move(room_7)",
+    "move(room_6)",
+    "inspect(service_drawer_86109)",
+    "take(lens_mount)",
+    "move(room_7)",
+    "move(room_8)",
+    "move(room_11)",
+    "inspect(parts_drawer_43998)",
+    "take(glass_lens)",
+    "use(glass_lens, lens_mount)",
+    "move(room_8)",
+    "use(mounted_lens, diagnostic_fixture_23589)",
+    "inspect(instrument_face_34934)",
+    "set_dials(apparatus_24474, 5042)",
+    "inspect(calibration_tile_17492)",
+    "move(room_11)",
+    "inspect(technical_record_90885)",
+    "move(room_8)",
+    "move(room_7)",
+    "move(room_6)",
+    "inspect(technical_record_86559)",
+    "move(room_4)",
+    "move(room_2)",
+    "move(room_1)",
+    "use(mounted_lens, diagnostic_fixture_92790)",
+    "inspect(instrument_face_18979)",
+    "set_dials(apparatus_90870, 442)",
+    "inspect(calibration_tile_79367)",
+    "move(room_2)",
+    "move(room_4)",
+    "move(room_6)",
+    "move(room_7)",
+    "move(room_8)",
+    "move(room_11)",
+    "inspect(technical_record_66564)",
+    "inspect(technical_record_46820)",
+    "move(room_8)",
+    "move(room_7)",
+    "move(room_6)",
+    "move(room_4)",
+    "use(mounted_lens, diagnostic_fixture_47244)",
+    "inspect(instrument_face_73836)",
+    "set_dials(apparatus_20293, EWSS)",
+    "inspect(calibration_tile_93959)",
+    "move(room_6)",
+    "move(room_7)",
+    "move(room_8)",
+    "move(room_11)",
+    "inspect(technical_record_45059)",
+    "move(room_8)",
+    "move(room_14)",
+    "move(room_13)",
+    "inspect(technical_record_47217)",
+    "move(room_12)",
+    "move(room_16)",
+    "inspect(service_drawer_89811)",
+    "take(meter_body)",
+    "move(room_12)",
+    "move(room_13)",
+    "inspect(parts_drawer_17538)",
+    "take(meter_cell)",
+    "use(meter_cell, meter_body)",
+    "move(room_12)",
+    "move(room_15)",
+    "use(working_meter, diagnostic_fixture_64021)",
+    "inspect(instrument_face_65106)",
+    "set_dials(apparatus_96071, NWWE)",
+    "inspect(calibration_tile_22177)",
+    "move(room_12)",
+    "move(room_13)",
+    "inspect(technical_record_91379)",
+    "move(room_14)",
+    "move(room_6)",
+    "move(room_4)",
+    "inspect(technical_record_62232)",
+    "move(room_6)",
+    "move(room_14)",
+    "move(room_12)",
+    "use(working_meter, diagnostic_fixture_30649)",
+    "inspect(instrument_face_68950)",
+    "set_dials(apparatus_26668, 593)",
+    "inspect(calibration_tile_18133)",
+    "move(room_14)",
+    "move(room_8)",
+    "move(room_11)",
+    "inspect(technical_record_29417)",
+    "move(room_8)",
+    "move(room_7)",
+    "move(room_6)",
+    "move(room_4)",
+    "inspect(technical_record_34811)",
+    "move(room_6)",
+    "move(room_7)",
+    "move(room_10)",
+    "use(mounted_lens, diagnostic_fixture_39533)",
+    "inspect(instrument_face_62521)",
+    "set_dials(apparatus_97923, 939)",
+    "inspect(calibration_tile_49805)",
+    "move(room_7)",
+    "move(room_8)",
+    "move(room_11)",
+    "inspect(technical_record_26286)",
+    "move(room_8)",
+    "move(room_14)",
+    "move(room_13)",
+    "inspect(technical_record_66785)",
+    "move(room_5)",
+    "use(working_meter, diagnostic_fixture_44408)",
+    "inspect(instrument_face_35616)",
+    "set_dials(apparatus_11251, 8730)",
+    "inspect(calibration_tile_16290)",
+    "move(room_13)",
+    "inspect(technical_record_65534)",
+    "move(room_12)",
+    "move(room_15)",
+    "inspect(technical_record_85349)",
+    "move(room_12)",
+    "move(room_14)",
+    "use(working_meter, diagnostic_fixture_13078)",
+    "inspect(instrument_face_64512)",
+    "set_dials(apparatus_28248, 7240)",
+    "inspect(calibration_tile_67905)",
+    "move(room_8)",
+    "move(room_11)",
+    "inspect(technical_record_25465)",
+    "move(room_8)",
+    "move(room_14)",
+    "move(room_13)",
+    "inspect(technical_record_60860)",
+    "move(room_12)",
+    "move(room_10)",
+    "move(room_7)",
+    "use(working_meter, diagnostic_fixture_25821)",
+    "inspect(instrument_face_78849)",
+    "set_dials(apparatus_50818, SWWS)",
+    "inspect(calibration_tile_72061)",
+    "move(room_8)",
+    "move(room_11)",
+    "inspect(technical_record_24721)",
+    "inspect(technical_record_48242)",
+    "move(room_8)",
+    "move(room_14)",
+    "move(room_12)",
+    "move(room_16)",
+    "use(uv_torch, diagnostic_fixture_69210)",
+    "inspect(instrument_face_72737)",
+    "set_dials(apparatus_87699, 3984)",
+    "inspect(calibration_tile_72533)",
+    "move(room_12)",
+    "move(room_14)",
+    "move(room_8)",
+    "move(room_11)",
+    "inspect(technical_record_55345)",
+    "inspect(technical_record_17960)",
+    "move(room_8)",
+    "move(room_7)",
+    "move(room_6)",
+    "move(room_4)",
+    "move(room_2)",
+    "move(room_3)",
+    "use(uv_torch, diagnostic_fixture_68478)",
+    "inspect(instrument_face_54024)",
+    "set_dials(apparatus_84771, 3485)",
+    "inspect(calibration_tile_52621)",
+    "move(room_2)",
+    "move(room_1)",
+    "inspect(wall_plaque)",
+    "inspect(phase_display)",
+    "enter(3399, final_exit)"
+  ],
+  "reference": [
+    {
+      "A": "take(pen_a)"
+    },
+    {
+      "A": "move(room_2)"
+    },
+    {
+      "A": "move(room_4)"
+    },
+    {
+      "A": "move(room_6)"
+    },
+    {
+      "A": "inspect(technical_record_28862)"
+    },
+    {
+      "A": "move(room_14)"
+    },
+    {
+      "A": "inspect(technical_record_77923)"
+    },
+    {
+      "A": "move(room_8)"
+    },
+    {
+      "A": "move(room_11)"
+    },
+    {
+      "A": "inspect(instrument_face_59844)"
+    },
+    {
+      "A": "write_on(apparatus_98157, pen_a, D4-B2; B2-H8; H8-C3)"
+    },
+    {
+      "A": "inspect(calibration_tile_66583)"
+    },
+    {
+      "A": "move(room_8)"
+    },
+    {
+      "A": "move(room_7)"
+    },
+    {
+      "A": "move(room_10)"
+    },
+    {
+      "A": "inspect(technical_record_89302)"
+    },
+    {
+      "A": "move(room_12)"
+    },
+    {
+      "A": "move(room_14)"
+    },
+    {
+      "A": "inspect(technical_record_39782)"
+    },
+    {
+      "A": "move(room_13)"
+    },
+    {
+      "A": "inspect(instrument_face_95782)"
+    },
+    {
+      "A": "set_dials(apparatus_40827, 7510)"
+    },
+    {
+      "A": "inspect(calibration_tile_87603)"
+    },
+    {
+      "A": "move(room_12)"
+    },
+    {
+      "A": "move(room_15)"
+    },
+    {
+      "A": "inspect(technical_record_34087)"
+    },
+    {
+      "A": "inspect(technical_record_19406)"
+    },
+    {
+      "A": "move(room_12)"
+    },
+    {
+      "A": "move(room_13)"
+    },
+    {
+      "A": "move(room_5)"
+    },
+    {
+      "A": "move(room_2)"
+    },
+    {
+      "A": "inspect(instrument_face_31251)"
+    },
+    {
+      "A": "write_on(apparatus_25074, pen_a, D4-H8; H8-C3; C3-G7)"
+    },
+    {
+      "A": "inspect(calibration_tile_62604)"
+    },
+    {
+      "A": "move(room_5)"
+    },
+    {
+      "A": "move(room_13)"
+    },
+    {
+      "A": "inspect(technical_record_35329)"
+    },
+    {
+      "A": "move(room_12)"
+    },
+    {
+      "A": "move(room_15)"
+    },
+    {
+      "A": "inspect(technical_record_88922)"
+    },
+    {
+      "A": "move(room_12)"
+    },
+    {
+      "A": "move(room_10)"
+    },
+    {
+      "A": "move(room_7)"
+    },
+    {
+      "A": "move(room_9)"
+    },
+    {
+      "A": "inspect(instrument_face_36647)"
+    },
+    {
+      "A": "set_dials(apparatus_80785, 9032)"
+    },
+    {
+      "A": "inspect(calibration_tile_96459)"
+    },
+    {
+      "A": "move(room_7)"
+    },
+    {
+      "A": "move(room_8)"
+    },
+    {
+      "A": "move(room_11)"
+    },
+    {
+      "A": "inspect(technical_record_72740)"
+    },
+    {
+      "A": "move(room_8)"
+    },
+    {
+      "A": "move(room_14)"
+    },
+    {
+      "A": "move(room_13)"
+    },
+    {
+      "A": "inspect(technical_record_61932)"
+    },
+    {
+      "A": "move(room_5)"
+    },
+    {
+      "A": "move(room_2)"
+    },
+    {
+      "A": "move(room_3)"
+    },
+    {
+      "A": "inspect(service_drawer_28406)"
+    },
+    {
+      "A": "take(torch_body)"
+    },
+    {
+      "A": "move(room_2)"
+    },
+    {
+      "A": "move(room_4)"
+    },
+    {
+      "A": "move(room_6)"
+    },
+    {
+      "A": "move(room_7)"
+    },
+    {
+      "A": "inspect(service_drawer_83188)"
+    },
+    {
+      "A": "take(battery_pack)"
+    },
+    {
+      "A": "use(battery_pack, torch_body)"
+    },
+    {
+      "A": "move(room_6)"
+    },
+    {
+      "A": "use(uv_torch, diagnostic_fixture_14499)"
+    },
+    {
+      "A": "inspect(instrument_face_52080)"
+    },
+    {
+      "A": "set_dials(apparatus_15417, 221)"
+    },
+    {
+      "A": "inspect(calibration_tile_67517)"
+    },
+    {
+      "A": "move(room_7)"
+    },
+    {
+      "A": "move(room_8)"
+    },
+    {
+      "A": "move(room_11)"
+    },
+    {
+      "A": "inspect(technical_record_77113)"
+    },
+    {
+      "A": "move(room_8)"
+    },
+    {
+      "A": "move(room_7)"
+    },
+    {
+      "A": "move(room_9)"
+    },
+    {
+      "A": "inspect(technical_record_64902)"
+    },
+    {
+      "A": "move(room_7)"
+    },
+    {
+      "A": "move(room_6)"
+    },
+    {
+      "A": "inspect(service_drawer_86109)"
+    },
+    {
+      "A": "take(lens_mount)"
+    },
+    {
+      "A": "move(room_7)"
+    },
+    {
+      "A": "move(room_8)"
+    },
+    {
+      "A": "move(room_11)"
+    },
+    {
+      "A": "inspect(parts_drawer_43998)"
+    },
+    {
+      "A": "take(glass_lens)"
+    },
+    {
+      "A": "use(glass_lens, lens_mount)"
+    },
+    {
+      "A": "move(room_8)"
+    },
+    {
+      "A": "use(mounted_lens, diagnostic_fixture_23589)"
+    },
+    {
+      "A": "inspect(instrument_face_34934)"
+    },
+    {
+      "A": "set_dials(apparatus_24474, 5042)"
+    },
+    {
+      "A": "inspect(calibration_tile_17492)"
+    },
+    {
+      "A": "move(room_11)"
+    },
+    {
+      "A": "inspect(technical_record_90885)"
+    },
+    {
+      "A": "move(room_8)"
+    },
+    {
+      "A": "move(room_7)"
+    },
+    {
+      "A": "move(room_6)"
+    },
+    {
+      "A": "inspect(technical_record_86559)"
+    },
+    {
+      "A": "move(room_4)"
+    },
+    {
+      "A": "move(room_2)"
+    },
+    {
+      "A": "move(room_1)"
+    },
+    {
+      "A": "use(mounted_lens, diagnostic_fixture_92790)"
+    },
+    {
+      "A": "inspect(instrument_face_18979)"
+    },
+    {
+      "A": "set_dials(apparatus_90870, 442)"
+    },
+    {
+      "A": "inspect(calibration_tile_79367)"
+    },
+    {
+      "A": "move(room_2)"
+    },
+    {
+      "A": "move(room_4)"
+    },
+    {
+      "A": "move(room_6)"
+    },
+    {
+      "A": "move(room_7)"
+    },
+    {
+      "A": "move(room_8)"
+    },
+    {
+      "A": "move(room_11)"
+    },
+    {
+      "A": "inspect(technical_record_66564)"
+    },
+    {
+      "A": "inspect(technical_record_46820)"
+    },
+    {
+      "A": "move(room_8)"
+    },
+    {
+      "A": "move(room_7)"
+    },
+    {
+      "A": "move(room_6)"
+    },
+    {
+      "A": "move(room_4)"
+    },
+    {
+      "A": "use(mounted_lens, diagnostic_fixture_47244)"
+    },
+    {
+      "A": "inspect(instrument_face_73836)"
+    },
+    {
+      "A": "set_dials(apparatus_20293, EWSS)"
+    },
+    {
+      "A": "inspect(calibration_tile_93959)"
+    },
+    {
+      "A": "move(room_6)"
+    },
+    {
+      "A": "move(room_7)"
+    },
+    {
+      "A": "move(room_8)"
+    },
+    {
+      "A": "move(room_11)"
+    },
+    {
+      "A": "inspect(technical_record_45059)"
+    },
+    {
+      "A": "move(room_8)"
+    },
+    {
+      "A": "move(room_14)"
+    },
+    {
+      "A": "move(room_13)"
+    },
+    {
+      "A": "inspect(technical_record_47217)"
+    },
+    {
+      "A": "move(room_12)"
+    },
+    {
+      "A": "move(room_16)"
+    },
+    {
+      "A": "inspect(service_drawer_89811)"
+    },
+    {
+      "A": "take(meter_body)"
+    },
+    {
+      "A": "move(room_12)"
+    },
+    {
+      "A": "move(room_13)"
+    },
+    {
+      "A": "inspect(parts_drawer_17538)"
+    },
+    {
+      "A": "take(meter_cell)"
+    },
+    {
+      "A": "use(meter_cell, meter_body)"
+    },
+    {
+      "A": "move(room_12)"
+    },
+    {
+      "A": "move(room_15)"
+    },
+    {
+      "A": "use(working_meter, diagnostic_fixture_64021)"
+    },
+    {
+      "A": "inspect(instrument_face_65106)"
+    },
+    {
+      "A": "set_dials(apparatus_96071, NWWE)"
+    },
+    {
+      "A": "inspect(calibration_tile_22177)"
+    },
+    {
+      "A": "move(room_12)"
+    },
+    {
+      "A": "move(room_13)"
+    },
+    {
+      "A": "inspect(technical_record_91379)"
+    },
+    {
+      "A": "move(room_14)"
+    },
+    {
+      "A": "move(room_6)"
+    },
+    {
+      "A": "move(room_4)"
+    },
+    {
+      "A": "inspect(technical_record_62232)"
+    },
+    {
+      "A": "move(room_6)"
+    },
+    {
+      "A": "move(room_14)"
+    },
+    {
+      "A": "move(room_12)"
+    },
+    {
+      "A": "use(working_meter, diagnostic_fixture_30649)"
+    },
+    {
+      "A": "inspect(instrument_face_68950)"
+    },
+    {
+      "A": "set_dials(apparatus_26668, 593)"
+    },
+    {
+      "A": "inspect(calibration_tile_18133)"
+    },
+    {
+      "A": "move(room_14)"
+    },
+    {
+      "A": "move(room_8)"
+    },
+    {
+      "A": "move(room_11)"
+    },
+    {
+      "A": "inspect(technical_record_29417)"
+    },
+    {
+      "A": "move(room_8)"
+    },
+    {
+      "A": "move(room_7)"
+    },
+    {
+      "A": "move(room_6)"
+    },
+    {
+      "A": "move(room_4)"
+    },
+    {
+      "A": "inspect(technical_record_34811)"
+    },
+    {
+      "A": "move(room_6)"
+    },
+    {
+      "A": "move(room_7)"
+    },
+    {
+      "A": "move(room_10)"
+    },
+    {
+      "A": "use(mounted_lens, diagnostic_fixture_39533)"
+    },
+    {
+      "A": "inspect(instrument_face_62521)"
+    },
+    {
+      "A": "set_dials(apparatus_97923, 939)"
+    },
+    {
+      "A": "inspect(calibration_tile_49805)"
+    },
+    {
+      "A": "move(room_7)"
+    },
+    {
+      "A": "move(room_8)"
+    },
+    {
+      "A": "move(room_11)"
+    },
+    {
+      "A": "inspect(technical_record_26286)"
+    },
+    {
+      "A": "move(room_8)"
+    },
+    {
+      "A": "move(room_14)"
+    },
+    {
+      "A": "move(room_13)"
+    },
+    {
+      "A": "inspect(technical_record_66785)"
+    },
+    {
+      "A": "move(room_5)"
+    },
+    {
+      "A": "use(working_meter, diagnostic_fixture_44408)"
+    },
+    {
+      "A": "inspect(instrument_face_35616)"
+    },
+    {
+      "A": "set_dials(apparatus_11251, 8730)"
+    },
+    {
+      "A": "inspect(calibration_tile_16290)"
+    },
+    {
+      "A": "move(room_13)"
+    },
+    {
+      "A": "inspect(technical_record_65534)"
+    },
+    {
+      "A": "move(room_12)"
+    },
+    {
+      "A": "move(room_15)"
+    },
+    {
+      "A": "inspect(technical_record_85349)"
+    },
+    {
+      "A": "move(room_12)"
+    },
+    {
+      "A": "move(room_14)"
+    },
+    {
+      "A": "use(working_meter, diagnostic_fixture_13078)"
+    },
+    {
+      "A": "inspect(instrument_face_64512)"
+    },
+    {
+      "A": "set_dials(apparatus_28248, 7240)"
+    },
+    {
+      "A": "inspect(calibration_tile_67905)"
+    },
+    {
+      "A": "move(room_8)"
+    },
+    {
+      "A": "move(room_11)"
+    },
+    {
+      "A": "inspect(technical_record_25465)"
+    },
+    {
+      "A": "move(room_8)"
+    },
+    {
+      "A": "move(room_14)"
+    },
+    {
+      "A": "move(room_13)"
+    },
+    {
+      "A": "inspect(technical_record_60860)"
+    },
+    {
+      "A": "move(room_12)"
+    },
+    {
+      "A": "move(room_10)"
+    },
+    {
+      "A": "move(room_7)"
+    },
+    {
+      "A": "use(working_meter, diagnostic_fixture_25821)"
+    },
+    {
+      "A": "inspect(instrument_face_78849)"
+    },
+    {
+      "A": "set_dials(apparatus_50818, SWWS)"
+    },
+    {
+      "A": "inspect(calibration_tile_72061)"
+    },
+    {
+      "A": "move(room_8)"
+    },
+    {
+      "A": "move(room_11)"
+    },
+    {
+      "A": "inspect(technical_record_24721)"
+    },
+    {
+      "A": "inspect(technical_record_48242)"
+    },
+    {
+      "A": "move(room_8)"
+    },
+    {
+      "A": "move(room_14)"
+    },
+    {
+      "A": "move(room_12)"
+    },
+    {
+      "A": "move(room_16)"
+    },
+    {
+      "A": "use(uv_torch, diagnostic_fixture_69210)"
+    },
+    {
+      "A": "inspect(instrument_face_72737)"
+    },
+    {
+      "A": "set_dials(apparatus_87699, 3984)"
+    },
+    {
+      "A": "inspect(calibration_tile_72533)"
+    },
+    {
+      "A": "move(room_12)"
+    },
+    {
+      "A": "move(room_14)"
+    },
+    {
+      "A": "move(room_8)"
+    },
+    {
+      "A": "move(room_11)"
+    },
+    {
+      "A": "inspect(technical_record_55345)"
+    },
+    {
+      "A": "inspect(technical_record_17960)"
+    },
+    {
+      "A": "move(room_8)"
+    },
+    {
+      "A": "move(room_7)"
+    },
+    {
+      "A": "move(room_6)"
+    },
+    {
+      "A": "move(room_4)"
+    },
+    {
+      "A": "move(room_2)"
+    },
+    {
+      "A": "move(room_3)"
+    },
+    {
+      "A": "use(uv_torch, diagnostic_fixture_68478)"
+    },
+    {
+      "A": "inspect(instrument_face_54024)"
+    },
+    {
+      "A": "set_dials(apparatus_84771, 3485)"
+    },
+    {
+      "A": "inspect(calibration_tile_52621)"
+    },
+    {
+      "A": "move(room_2)"
+    },
+    {
+      "A": "move(room_1)"
+    },
+    {
+      "A": "inspect(wall_plaque)"
+    },
+    {
+      "A": "inspect(phase_display)"
+    },
+    {
+      "A": "enter(3399, final_exit)"
+    }
+  ],
+  "reference_joint_steps": 249,
+  "recommended_turn_budget": 505,
+  "solvability_certificate": {
+    "status": "passed",
+    "verifier_version": 2,
+    "room_sha256": "64e3ce7f43c28e6a5744d5a6529922fd4f1d997fbc601b7d6d79949e76b7c66c",
+    "reference_steps": 249,
+    "semantic_puzzles": 17,
+    "scope": "Unique clue-derived mechanism configurations, component availability, live prerequisites and engine escape"
+  }
+}

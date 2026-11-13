@@ -87,7 +87,7 @@ def _physical_plan(case):
 def run_check(output):
     output = Path(output)
     output.mkdir(parents=True, exist_ok=False)
-    case = with_object_affordances(generate_exploration_episode(42), "writing_dials")
+    case = with_object_affordances(generate_exploration_episode(42, version=2), "writing_dials")
     accepted_codes = deepcopy(case.room.codes)
     plan = _physical_plan(case)
     (output / "control_plan.json").write_text(json.dumps(plan, indent=2) + "\n")

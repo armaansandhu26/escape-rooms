@@ -11,4 +11,4 @@ VERB_PHASES: tuple[tuple[str, ...], ...] = (
     ("move",),
 )
 
-TAKE_CONFLICT_MESSAGE = "Someone else took it this step."
+TAKE_CONFLICT_MESSAGE = "That item is no longer available."

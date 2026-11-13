@@ -79,6 +79,15 @@ class Node:
     writing_capacity: int = 0
     dial_alphabet: str = ""
     dial_initial: str = ""
+    reveal_requirements: bool = True
+    writing_code: str | None = None
+    writing_connections: tuple[str, ...] = ()
+    prerequisites: tuple[str, ...] = ()
+    inactive_desc: str = "The mechanism is inactive; check its connected systems."
+
+    @property
+    def is_writing_puzzle(self) -> bool:
+        return self.writing_code is not None or bool(self.writing_connections)
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> "Node":
@@ -89,7 +98,7 @@ class Node:
                 f"Node is missing field(s): {', '.join(sorted(missing))}"
             )
         allowed = required | {"hidden", "code", "items", "requires", "contents", "location", "text",
-                              "writing_capacity", "dial_alphabet", "dial_initial"}
+                              "writing_capacity", "dial_alphabet", "dial_initial", "reveal_requirements", "writing_code", "writing_connections", "prerequisites", "inactive_desc"}
         unknown = set(data) - allowed
         if unknown:
             raise RoomValidationError(
@@ -117,6 +126,11 @@ class Node:
             writing_capacity=data.get("writing_capacity", 0),
             dial_alphabet=data.get("dial_alphabet", ""),
             dial_initial=data.get("dial_initial", ""),
+            reveal_requirements=data.get("reveal_requirements", True),
+            writing_code=data.get("writing_code"),
+            writing_connections=tuple(data.get("writing_connections", ())),
+            prerequisites=tuple(data.get("prerequisites", ())),
+            inactive_desc=data.get("inactive_desc", "The mechanism is inactive; check its connected systems."),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -142,6 +156,16 @@ class Node:
             data["text"] = self.text
         if self.writing_capacity:
             data["writing_capacity"] = self.writing_capacity
+        if not self.reveal_requirements:
+            data["reveal_requirements"] = False
+        if self.writing_code is not None:
+            data["writing_code"] = self.writing_code
+        if self.writing_connections:
+            data["writing_connections"] = list(self.writing_connections)
+        if self.prerequisites:
+            data["prerequisites"] = list(self.prerequisites)
+        if self.inactive_desc != "The mechanism is inactive; check its connected systems.":
+            data["inactive_desc"] = self.inactive_desc
         if self.dial_alphabet:
             data.update(dial_alphabet=self.dial_alphabet, dial_initial=self.dial_initial)
         return data
@@ -350,6 +374,22 @@ class Room:
                     f"Contained node {node.id!r} must set hidden: true"
                 )
 
+        visited, visiting = set(), set()
+        def visit_dependency(node_id):
+            if node_id in visiting:
+                errors.append("Mechanism prerequisites may not form cycles")
+                return
+            if node_id in visited:
+                return
+            visiting.add(node_id)
+            for parent in self._nodes_by_id[node_id].prerequisites:
+                if isinstance(parent, str) and parent in self._nodes_by_id:
+                    visit_dependency(parent)
+            visiting.remove(node_id)
+            visited.add(node_id)
+        for node in self.nodes:
+            visit_dependency(node.id)
+
         for item_id, locations in item_locations.items():
             if len(locations) + len(produced.get(item_id, [])) != 1:
                 errors.append(
@@ -443,6 +483,38 @@ class Room:
             errors.append(f"{label} writing_capacity must be an integer from 0 to 2000")
         elif node.writing_capacity and node.kind not in {"clue", "scenery"}:
             errors.append(f"{label} writable surfaces must be clue/scenery nodes")
+        if type(node.reveal_requirements) is not bool:
+            errors.append(f"{label} reveal_requirements must be a boolean")
+        if node.writing_connections:
+            from motiverooms.mechanism_text import parse_connections
+            try:
+                parse_connections("; ".join(node.writing_connections))
+            except (ValueError, TypeError):
+                errors.append(f"{label} has invalid writing_connections")
+            if (node.writing_code is not None or node.kind != "scenery"
+                    or type(node.writing_capacity) is not int or node.writing_capacity < 1 or not node.contents):
+                errors.append(f"{label} connection puzzles require writable scenery, contents and no writing_code")
+            if any(child in self.items for child in node.contents):
+                errors.append(f"{label} writing puzzles reveal nodes, not inventory items")
+        if not isinstance(node.inactive_desc, str) or not node.inactive_desc.strip():
+            errors.append(f"{label} inactive_desc must be nonempty text")
+        if any(not isinstance(parent, str) or parent not in self._nodes_by_id
+               or parent == node.id for parent in node.prerequisites):
+            errors.append(f"{label} prerequisites must reference other defined nodes")
+        elif any(not (self._nodes_by_id[parent].requires or self._nodes_by_id[parent].is_writing_puzzle)
+                 for parent in node.prerequisites):
+            errors.append(f"{label} prerequisites must reference mechanisms")
+        if all(isinstance(parent, str) for parent in node.prerequisites) and len(set(node.prerequisites)) != len(node.prerequisites):
+            errors.append(f"{label} prerequisites must be distinct")
+        if node.writing_code is not None:
+            if (not isinstance(node.writing_code, str) or node.writing_code not in self.codes
+                    or node.kind != "scenery" or type(node.writing_capacity) is not int
+                    or node.writing_capacity <= 0 or not node.contents):
+                errors.append(f"{label} writing_code requires a defined code, writable scenery and contents")
+            elif len(self.codes[node.writing_code]) > node.writing_capacity:
+                errors.append(f"{label} writing capacity must fit its answer")
+            if any(child in self.items for child in node.contents):
+                errors.append(f"{label} writing puzzles reveal nodes, not inventory items")
         if not isinstance(node.dial_alphabet, str) or not isinstance(node.dial_initial, str):
             errors.append(f"{label} dial fields must be strings")
         elif node.dial_alphabet or node.dial_initial:
@@ -482,7 +554,7 @@ class Room:
                 f"{label} may not define 'requires' unless it is a container or door"
             )
 
-        if node.kind in {"container", "search"}:
+        if node.kind in {"container", "search"} or node.is_writing_puzzle:
             valid_contents = set(self._nodes_by_id) | set(self.items)
             for content_id in node.contents:
                 if content_id not in valid_contents:

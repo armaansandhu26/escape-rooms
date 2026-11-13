@@ -1,0 +1,457 @@
+{
+  "generator_version": 5,
+  "seed_range": [
+    0,
+    99
+  ],
+  "model_calls": 0,
+  "maps": [
+    {
+      "rooms": 1,
+      "verified": 100,
+      "distinct_structures": 100,
+      "distinct_room_hashes": 100,
+      "family_instances": {
+        "circuit": 100,
+        "valves": 100,
+        "archive": 100,
+        "signal": 100,
+        "timing": 100,
+        "optics": 100
+      },
+      "initial_branches": {
+        "min": 2,
+        "mean": 2.48,
+        "max": 3
+      },
+      "merge_nodes": {
+        "min": 2,
+        "mean": 3.03,
+        "max": 4
+      },
+      "dependency_depth": {
+        "min": 2,
+        "mean": 3.2,
+        "max": 5
+      },
+      "edges": {
+        "min": 5,
+        "mean": 7.5,
+        "max": 10
+      },
+      "cross_room_edges": {
+        "min": 0,
+        "mean": 0,
+        "max": 0
+      },
+      "witness_actions": {
+        "min": 52,
+        "mean": 52.6,
+        "max": 54
+      }
+    },
+    {
+      "rooms": 3,
+      "verified": 100,
+      "distinct_structures": 100,
+      "distinct_room_hashes": 100,
+      "family_instances": {
+        "circuit": 100,
+        "valves": 100,
+        "archive": 100,
+        "signal": 100,
+        "timing": 100,
+        "optics": 100
+      },
+      "initial_branches": {
+        "min": 2,
+        "mean": 2.42,
+        "max": 3
+      },
+      "merge_nodes": {
+        "min": 1,
+        "mean": 3.14,
+        "max": 4
+      },
+      "dependency_depth": {
+        "min": 2,
+        "mean": 3.27,
+        "max": 5
+      },
+      "edges": {
+        "min": 4,
+        "mean": 7.58,
+        "max": 10
+      },
+      "cross_room_edges": {
+        "min": 1,
+        "mean": 5.88,
+        "max": 10
+      },
+      "witness_actions": {
+        "min": 62,
+        "mean": 70.23,
+        "max": 76
+      }
+    },
+    {
+      "rooms": 8,
+      "verified": 100,
+      "distinct_structures": 100,
+      "distinct_room_hashes": 100,
+      "family_instances": {
+        "circuit": 129,
+        "valves": 136,
+        "timing": 143,
+        "signal": 129,
+        "optics": 133,
+        "archive": 130
+      },
+      "initial_branches": {
+        "min": 2,
+        "mean": 3.1,
+        "max": 4
+      },
+      "merge_nodes": {
+        "min": 2,
+        "mean": 4.35,
+        "max": 6
+      },
+      "dependency_depth": {
+        "min": 2,
+        "mean": 3.39,
+        "max": 6
+      },
+      "edges": {
+        "min": 6,
+        "mean": 10.65,
+        "max": 17
+      },
+      "cross_room_edges": {
+        "min": 6,
+        "mean": 10.65,
+        "max": 17
+      },
+      "witness_actions": {
+        "min": 106,
+        "mean": 123.24,
+        "max": 162
+      }
+    },
+    {
+      "rooms": 16,
+      "verified": 100,
+      "distinct_structures": 100,
+      "distinct_room_hashes": 100,
+      "family_instances": {
+        "circuit": 279,
+        "timing": 256,
+        "signal": 260,
+        "valves": 251,
+        "archive": 274,
+        "optics": 280
+      },
+      "initial_branches": {
+        "min": 2,
+        "mean": 3.01,
+        "max": 4
+      },
+      "merge_nodes": {
+        "min": 7,
+        "mean": 10.55,
+        "max": 14
+      },
+      "dependency_depth": {
+        "min": 3,
+        "mean": 5.36,
+        "max": 9
+      },
+      "edges": {
+        "min": 22,
+        "mean": 27.98,
+        "max": 33
+      },
+      "cross_room_edges": {
+        "min": 22,
+        "mean": 27.98,
+        "max": 33
+      },
+      "witness_actions": {
+        "min": 223,
+        "mean": 259.49,
+        "max": 316
+      }
+    },
+    {
+      "rooms": 20,
+      "verified": 100,
+      "distinct_structures": 100,
+      "distinct_room_hashes": 100,
+      "family_instances": {
+        "circuit": 348,
+        "timing": 325,
+        "signal": 332,
+        "optics": 330,
+        "valves": 328,
+        "archive": 337
+      },
+      "initial_branches": {
+        "min": 2,
+        "mean": 2.96,
+        "max": 4
+      },
+      "merge_nodes": {
+        "min": 8,
+        "mean": 13.98,
+        "max": 17
+      },
+      "dependency_depth": {
+        "min": 4,
+        "mean": 5.87,
+        "max": 8
+      },
+      "edges": {
+        "min": 27,
+        "mean": 36.93,
+        "max": 46
+      },
+      "cross_room_edges": {
+        "min": 27,
+        "mean": 36.93,
+        "max": 46
+      },
+      "witness_actions": {
+        "min": 295,
+        "mean": 338.75,
+        "max": 402
+      }
+    }
+  ],
+  "templates": {
+    "circuit": {
+      "samples": 200,
+      "unique_answers": 191,
+      "most_common_answer_fraction": 0.015,
+      "redundant_record_counts": [
+        0,
+        0
+      ],
+      "remaining_candidate_histograms": [
+        {
+          "10": 200
+        },
+        {
+          "2": 200
+        }
+      ],
+      "redundant_record_examples": []
+    },
+    "optics": {
+      "samples": 200,
+      "unique_answers": 135,
+      "most_common_answer_fraction": 0.025,
+      "redundant_record_counts": [
+        0,
+        8
+      ],
+      "remaining_candidate_histograms": [
+        {
+          "4": 200
+        },
+        {
+          "1": 8,
+          "2": 30,
+          "4": 162
+        }
+      ],
+      "redundant_record_examples": [
+        {
+          "seed": 29,
+          "dropped_record": 1,
+          "task": "Optical bench. Four input-arrow wheels are read left to right; light rotates, then reflects, then follows channel order. Screen target: S N N S. Adjust input arrows to match the target.",
+          "evidence": [
+            "Lens engraving. Clockwise rotation: 180 degrees.",
+            "Mirror service record. Horizontal reflection: yes. Channel order: reversed."
+          ],
+          "answer": "NSSN"
+        },
+        {
+          "seed": 36,
+          "dropped_record": 1,
+          "task": "Optical bench. Four input-arrow wheels are read left to right; light rotates, then reflects, then follows channel order. Screen target: S N N S. Adjust input arrows to match the target.",
+          "evidence": [
+            "Lens engraving. Clockwise rotation: 0 degrees.",
+            "Mirror service record. Horizontal reflection: no. Channel order: forward."
+          ],
+          "answer": "SNNS"
+        },
+        {
+          "seed": 100,
+          "dropped_record": 1,
+          "task": "Optical bench. Four input-arrow wheels are read left to right; light rotates, then reflects, then follows channel order. Screen target: N S S N. Adjust input arrows to match the target.",
+          "evidence": [
+            "Lens engraving. Clockwise rotation: 270 degrees.",
+            "Mirror service record. Horizontal reflection: yes. Channel order: reversed."
+          ],
+          "answer": "EWWE"
+        }
+      ]
+    },
+    "valves": {
+      "samples": 200,
+      "unique_answers": 98,
+      "most_common_answer_fraction": 0.025,
+      "redundant_record_counts": [
+        66,
+        0
+      ],
+      "remaining_candidate_histograms": [
+        {
+          "1": 66,
+          "2": 79,
+          "3": 40,
+          "4": 11,
+          "5": 4
+        },
+        {
+          "6": 28,
+          "10": 29,
+          "15": 59,
+          "18": 53,
+          "19": 31
+        }
+      ],
+      "redundant_record_examples": [
+        {
+          "seed": 1,
+          "dropped_record": 0,
+          "task": "Cooling manifold. Set valve wheels A, B, C from left to right, each 0..4. Opening one step contributes its port gain to delivered flow. Port gains: A=3; B=10; C=13.",
+          "evidence": [
+            "Pump load specification. Total opening: 2.",
+            "Cooling demand. Delivered flow: 20."
+          ],
+          "answer": "020"
+        },
+        {
+          "seed": 2,
+          "dropped_record": 0,
+          "task": "Cooling manifold. Set valve wheels A, B, C from left to right, each 0..4. Opening one step contributes its port gain to delivered flow. Port gains: A=14; B=15; C=1.",
+          "evidence": [
+            "Pump load specification. Total opening: 2.",
+            "Cooling demand. Delivered flow: 2."
+          ],
+          "answer": "002"
+        },
+        {
+          "seed": 8,
+          "dropped_record": 0,
+          "task": "Cooling manifold. Set valve wheels A, B, C from left to right, each 0..4. Opening one step contributes its port gain to delivered flow. Port gains: A=4; B=6; C=7.",
+          "evidence": [
+            "Pump load specification. Total opening: 2.",
+            "Cooling demand. Delivered flow: 10."
+          ],
+          "answer": "110"
+        }
+      ]
+    },
+    "signal": {
+      "samples": 200,
+      "unique_answers": 199,
+      "most_common_answer_fraction": 0.01,
+      "redundant_record_counts": [
+        0,
+        0
+      ],
+      "remaining_candidate_histograms": [
+        {
+          "24": 200
+        },
+        {
+          "10": 200
+        }
+      ],
+      "redundant_record_examples": []
+    },
+    "archive": {
+      "samples": 200,
+      "unique_answers": 197,
+      "most_common_answer_fraction": 0.01,
+      "redundant_record_counts": [
+        0,
+        0
+      ],
+      "remaining_candidate_histograms": [
+        {
+          "12": 200
+        },
+        {
+          "4": 145,
+          "6": 55
+        }
+      ],
+      "redundant_record_examples": []
+    },
+    "timing": {
+      "samples": 200,
+      "unique_answers": 184,
+      "most_common_answer_fraction": 0.015,
+      "redundant_record_counts": [
+        54,
+        0
+      ],
+      "remaining_candidate_histograms": [
+        {
+          "1": 54,
+          "2": 46,
+          "3": 47,
+          "4": 44,
+          "5": 9
+        },
+        {
+          "7": 34,
+          "11": 37,
+          "13": 29,
+          "15": 21,
+          "16": 12,
+          "18": 27,
+          "19": 9,
+          "28": 12,
+          "29": 19
+        }
+      ],
+      "redundant_record_examples": [
+        {
+          "seed": 7,
+          "dropped_record": 0,
+          "task": "Shutter synchronizer. Three tick wheels. Pulse A: period 11, phase 5. A pulse occurs when tick modulo period equals phase.",
+          "evidence": [
+            "Second sensor. Pulse B: period 5, phase 4.",
+            "Exposure log. Observation window: 429 through 440."
+          ],
+          "answer": "434"
+        },
+        {
+          "seed": 9,
+          "dropped_record": 0,
+          "task": "Shutter synchronizer. Three tick wheels. Pulse A: period 13, phase 9. A pulse occurs when tick modulo period equals phase.",
+          "evidence": [
+            "Second sensor. Pulse B: period 11, phase 5.",
+            "Exposure log. Observation window: 403 through 419."
+          ],
+          "answer": "412"
+        },
+        {
+          "seed": 11,
+          "dropped_record": 0,
+          "task": "Shutter synchronizer. Three tick wheels. Pulse A: period 13, phase 10. A pulse occurs when tick modulo period equals phase.",
+          "evidence": [
+            "Second sensor. Pulse B: period 11, phase 5.",
+            "Exposure log. Observation window: 895 through 919."
+          ],
+          "answer": "907"
+        }
+      ]
+    }
+  },
+  "scope": "Constructive engine verification, labeled structural diversity, and independent candidate enumeration. No LLM difficulty or generalization measurement."
+}

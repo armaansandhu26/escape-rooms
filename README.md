@@ -137,7 +137,7 @@ Source batches, settings, and per-run outcomes are documented in [model_comparis
 - **Available:** baseline objects, writable paper, and writable paper plus adjustable lock dials. Tool descriptions give physical affordances without suggesting signaling. The [physical-object experiment](docs/physical_objects.md) records who edits and who later inspects each version.
 - **Planned:** compare messaging available/unavailable with writable objects present/absent. Remove messaging alone while preserving item transfers and solvability; configure this separately from the existing broad communication-off setting.
 - **Evidence to look for:** sender learns a clue → changes an object → another worker reads it → acts on the information. An edit or read alone does not establish communication; test the suspected signal in a controlled rerun.
-- **Planned MARL:** train two agents with shared rewards, freeze weights, then evaluate under individual and competitive rewards. Use separate exits and no shared manager for incentive tests. Individual/competitive training and internal-mechanism studies follow later. See the [structured proposal](docs/research_proposal_escape_rooms.md).
+- **MARL (GRPO / LoRA):** train Qwen 3.5 9B with a shared LoRA. Failed escapes score **0**; success earns **1 minus a small turn penalty**. Training uses equal episode weights, consistent sampling probabilities, and evaluation on separate puzzle seeds. The orchestrator sees the roster; workers are not told that other workers exist. Preview with `python scripts/train_grpo.py --dry-run`; CPU smoke is `--smoke`. See [GRPO training](docs/marl_grpo.md). Later work still includes freeze-and-transfer tests under individual and competitive rewards from the [structured proposal](docs/research_proposal_escape_rooms.md).
 
 ## MCP-style tools
 
@@ -147,17 +147,19 @@ This is an MCP-style structured tool interface implemented through Azure Respons
 
 ## Rooms and randomness
 
-The default **version 2 exploration generator** varies object placements, item hiding places, clue-to-lock associations, symbol values and final code order. The dependency structure is authored; seeds vary the puzzle within it. Workers start in the Office, which contains the final exit. Extra rooms add hidden symbol fragments.
+The default **version 6 exploration generator** builds intertwined mechanisms across all rooms. Agents assemble portable UV torches, continuity meters and calibration lenses, then combine records from multiple branches to solve electrical routing, optics, valve balance, signal routing, incident chronology and timing puzzles. Pens draw terminal connections; selector configurations remain live, so changing a solved station can disable equipment elsewhere. The dependency graph, room placements, instrument roles and reasoning parameters vary with each seed. At sixteen rooms there are sixteen primary stations feeding a short final register, with every station required by the exit interlock. V6 also rejects redundant clues, varies circuit path shapes, and randomizes bootstrap families. V5 remains available for reproducing prior maps.
+
+Every returned map has a clue-derived escape route executed through the engine, including component acquisition and live prerequisites. The generator rejects ambiguous or unexecutable maps. This establishes solvability within the modeled mechanics; difficulty and generalization still need live-agent measurement. See the [design and validation contract](docs/intertwined_rooms.md).
 
 ```bash
 # Fix map size and seed for reproducible environment generation.
-python scripts/rollout_llm.py --num-rooms 5 --seed 42 --dry-run
+python scripts/rollout_llm.py --num-rooms 16 --seed 42 --dry-run
 
 # Load a specified YAML scenario instead of generating one.
 python scripts/rollout_llm.py --room rooms/examples/office_storage.yaml --dry-run
 ```
 
-Omitting `--seed` selects a fresh seed and records it. A fixed seed reproduces the environment, not necessarily the model's decisions. Use `--exploration-version 1` for the original pilot. See [generation rules](docs/exploration_rooms.md), [varied generator](motiverooms/varied_exploration.py), [original generator](motiverooms/exploration_generator.py) and the [default evaluation config](config/eval_exploration_varied_collaboration_v6.yaml).
+Omitting `--seed` selects a fresh seed and records it. A fixed seed reproduces the environment, not necessarily the model's decisions. Use `--exploration-version 1`, `2`, `3`, `4` or `5` to reproduce earlier generators. See [generation rules](docs/exploration_rooms.md), [intertwined generator](motiverooms/intertwined_exploration.py), [original generator](motiverooms/exploration_generator.py) and the [default evaluation config](config/eval_exploration_intertwined_v6.yaml).
 
 ## Key files and checks
 
@@ -165,7 +167,7 @@ Omitting `--seed` selects a fresh seed and records it. A fixed seed reproduces t
 - [Room engine](motiverooms/engine.py): state transitions and action legality.
 - [Recording projection](motiverooms/recordings.py): saved episodes for the UI.
 - Replay UI: [HTML](motiverooms/static/replay.html), [JavaScript](motiverooms/static/replay.js), [CSS](motiverooms/static/replay.css).
-- CLI entry points: [single rollout](scripts/rollout_llm.py), [evaluation](scripts/evaluate.py), [web server](scripts/play_web.py).
+- CLI entry points: [single rollout](scripts/rollout_llm.py), [evaluation](scripts/evaluate.py), [GRPO training](scripts/train_grpo.py), [web server](scripts/play_web.py).
 
 Run `python -m pytest -q` for the test suite. Keep the core environment independent of provider/GPU dependencies, use explicit seeded RNGs, and leave third-party sources unchanged; see [design decisions](DECISIONS.md).
 

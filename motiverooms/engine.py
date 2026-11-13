@@ -92,13 +92,36 @@ class RoomEngine:
         self.consumed_items: set[str] = set()
         self.item_transformations: list[dict] = []
 
+    def mechanism_satisfied(self, node_id: str) -> bool:
+        node = self.room.node(node_id)
+        if node_id not in self.opened_nodes or not self.prerequisites_met(node):
+            return False
+        if node.dial_alphabet:
+            return self.dial_states[node_id]["value"] == self.room.codes[node.requires.code]
+        if node.is_writing_puzzle:
+            markings = self.annotations.get(node_id, [])
+            return bool(markings) and self._writing_matches(node, markings[-1]["text"])
+        return True
+
+    def prerequisites_met(self, node: Node) -> bool:
+        return all(self.mechanism_satisfied(parent) for parent in node.prerequisites)
+
+    def _writing_matches(self, node: Node, text: str) -> bool:
+        if node.writing_connections:
+            from motiverooms.mechanism_text import parse_connections
+            try:
+                return parse_connections(text) == parse_connections("; ".join(node.writing_connections))
+            except ValueError:
+                return False
+        return text.strip() == self.room.codes[node.writing_code]
+
     def is_visible(self, node: Node) -> bool:
         if not node.hidden:
             return True
         return any(
             parent.id in self.opened_nodes and node.id in parent.contents
             for parent in self.room.nodes
-            if parent.kind in {"container", "search"}
+            if parent.kind in {"container", "search"} or parent.is_writing_puzzle
         )
 
     def visible_nodes(self, agent: AgentId) -> tuple[Node, ...]:
@@ -203,7 +226,9 @@ class RoomEngine:
                 elif action.verb in {"write_on", "set_dials"}:
                     target = action.args[0]
                     if target in edit_winners:
-                        outcomes[agent] = self._finish(agent, action, False, "Someone else modified that object this step.")
+                        outcomes[agent] = self._finish(
+                            agent, action, False, "That action could not be applied to the object's current state."
+                        )
                         continue
                     outcome = self._apply_parsed_action(agent, action)
                     if outcome.valid:
@@ -259,7 +284,7 @@ class RoomEngine:
             if committed and any(other != agent and other_action.verb in {"write_on", "set_dials"}
                                  and other_action.args[0] == action.args[0]
                                  for other, other_action in committed.items()):
-                return "Someone else modified that object this step."
+                return "That action could not be applied to the object's current state."
             return self._object_rejection(agent, action)
         if action.verb == "take":
             item_id = action.args[0]
@@ -397,6 +422,8 @@ class RoomEngine:
         if error is not None:
             return False, error
         assert node is not None
+        if isinstance(node, Node) and not self.prerequisites_met(node):
+            return True, node.desc + " " + node.inactive_desc
         if isinstance(node, Node) and node.kind == "clue":
             value = self.room.codes[node.code] if node.code is not None else node.text
             assert value is not None
@@ -422,6 +449,8 @@ class RoomEngine:
         node, error = self._usable_node(agent, action.args[0])
         if error:
             return error
+        if isinstance(node, Node) and not self.prerequisites_met(node):
+            return node.inactive_desc
         if action.verb == "write_on":
             if not isinstance(node, Node) or not node.writing_capacity:
                 return "That surface does not accept ink."
@@ -431,7 +460,7 @@ class RoomEngine:
                 return "A carried writing tool is required."
             if not text.strip():
                 return "Ink text must be nonempty."
-            used = sum(len(m["text"]) for m in self.annotations.get(node.id, []))
+            used = 0 if node.is_writing_puzzle else sum(len(m["text"]) for m in self.annotations.get(node.id, []))
             if used + len(text) > node.writing_capacity:
                 return f"Not enough blank space; {node.writing_capacity - used} characters remain."
         else:
@@ -447,9 +476,20 @@ class RoomEngine:
         if error:
             return False, error
         markings = self.annotations.setdefault(surface_id, [])
-        version = len(markings) + 1
+        node = self.room.node(surface_id)
+        version = markings[-1]["version"] + 1 if markings else 1
+        if node.is_writing_puzzle:
+            markings.clear()  # Reusable answer slate; incorrect submissions never exhaust it.
         markings.append(dict(version=version, author=agent, text=text))
         self._object_event("surface_written", agent, surface_id, version=version, text=text)
+        if node.is_writing_puzzle:
+            if self._writing_matches(node, text):
+                if surface_id not in self.opened_nodes:
+                    self.opened_nodes.add(surface_id)
+                    self._object_event("writing_puzzle_solved", agent, surface_id, version=version)
+                    return True, "The reader accepts the tracing. A compartment opens: " + ", ".join(node.contents) + "."
+                return True, "The configuration is active again; the diagnostic compartment remains open."
+            return True, "The reader does not accept this tracing. The slate can be wiped and tried again."
         return True, "Ink appended to the surface."
 
     def _act_set_dials(self, agent, node_id, value):
@@ -602,6 +642,8 @@ class RoomEngine:
         if error is not None:
             return None, error
         assert node is not None
+        if isinstance(node, Node) and not self.prerequisites_met(node):
+            return None, node.inactive_desc
         if node.kind not in {"container", "door", "passage"}:
             return None, "That node has no lock."
         if isinstance(node, Passage) and node.requires is None:

@@ -11,21 +11,31 @@ import random
 
 from motiverooms.connected_generator import ConnectedEpisode, ConnectedRoomsConfig
 from motiverooms.schema import Item, Node, Passage, Requirement, Room
+from motiverooms.intertwined_exploration import generate_intertwined_episode
+from motiverooms.quality_exploration import generate_quality_exploration_episode
+from motiverooms.balanced_exploration import generate_balanced_exploration_episode
 from motiverooms.varied_exploration import generate_varied_exploration_episode
 from motiverooms.torch_puzzle import clarify_torch_affordance, portable_torch_affordance
 
 
 def generate_exploration_episode(
-    seed: int, config: ConnectedRoomsConfig | None = None, *, version: int = 2,
+    seed: int, config: ConnectedRoomsConfig | None = None, *, version: int = 6,
     torch_affordance: str | None = None,
 ) -> ConnectedEpisode:
-    """Generate varied puzzles by default; version 1 reproduces the original pilot."""
-    if type(version) is not int or version not in {1, 2}:
-        raise ValueError("Exploration generator version must be 1 or 2")
+    """Generate corrected v6 mechanisms; versions 1–5 reproduce earlier experiments."""
+    if type(version) is not int or version not in {1, 2, 3, 4, 5, 6}:
+        raise ValueError("Exploration generator version must be 1, 2, 3, 4, 5 or 6")
     affordance = torch_affordance if torch_affordance is not None else (
         "portable" if version == 2 else "legacy")
     if not isinstance(affordance, str) or affordance not in {"legacy", "explicit_station", "portable"}:
         raise ValueError("torch_affordance must be legacy, explicit_station or portable")
+    if version in {3, 4, 5, 6}:
+        if torch_affordance is not None:
+            raise ValueError("torch_affordance applies only to exploration versions 1 and 2")
+        if version in {5, 6}:
+            return generate_intertwined_episode(seed, config, version=version)
+        return (generate_quality_exploration_episode(seed, config) if version == 4
+                else generate_balanced_exploration_episode(seed, config))
     if version == 2:
         episode = generate_varied_exploration_episode(seed, config)
     else:

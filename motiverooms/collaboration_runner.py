@@ -76,6 +76,8 @@ areas or unresolved mechanisms. Do not repeatedly request the same blocker repor
 When all workers are idle, assign useful follow-up work before waiting.
 Choose one tool per response. Final text while the episode is unfinished is recorded
 as a progress summary and does not stop active workers. Use tools to continue or wait.
+Workers are not told that other workers exist. You may name another worker only when
+a transfer, complementary assignment or verification requires it.
 """
 
 
@@ -307,6 +309,13 @@ class CollaborationOrchestrator:
             view["continuation_feedback"] = self._continuation_feedback
             self._continuation_feedback = None
         prompt = ROOT_PROMPT
+        if self.public.get("reward_mode") == "binary":
+            prompt += (
+                "\nSCORING: Failed escapes score 0 for everyone. If the exit opens, "
+                "each worker scores 1 minus a small penalty per room turn it spends; "
+                "GRPO uses the mean across escaping workers. Workers are not told this "
+                "formula; keep objectives focused on opening the exit efficiently.\n"
+            )
         if self.worker_lifecycle != "bounded":
             prompt = prompt.replace("Meet min_subagents before your first wait. You can add workers later within max_subagents.",
                 (f"Create exactly {self.initial_workers} workers before your first wait; this is the fixed team size."

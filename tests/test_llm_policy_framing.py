@@ -45,3 +45,29 @@ def test_split_room_prompt_does_not_claim_shared_exit() -> None:
     prompt = LLMAgentPolicy(agent="A", client=_StubClient()).system_prompt()
     assert "opening your door" in prompt
     assert "shared exit" not in prompt
+
+
+def test_hidden_partner_prompt_exposes_only_physical_interactions() -> None:
+    policy = LLMAgentPolicy(
+        agent="A",
+        client=_StubClient(),
+        framing="collaborative",
+        mode="collaborative",
+        shared_room=True,
+        communication="disabled",
+        partner_actions="private",
+        partner_awareness="hidden",
+        navigation=True,
+        teammates=("A", "B"),
+        object_affordances=("write_on", "set_dials"),
+    )
+
+    prompt = policy.system_prompt()
+    assert "other agent" not in prompt.lower()
+    assert "partner" not in prompt.lower()
+    assert "team" not in prompt.lower()
+    assert "say(" not in prompt
+    assert "write_note" not in prompt
+    assert "persistent physical changes" not in prompt.lower()
+    assert "physical room interactions" in prompt
+    assert {tool["name"] for tool in policy.tools()} >= {"write_on", "set_dials"}

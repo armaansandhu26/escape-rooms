@@ -10,3 +10,6 @@ work_alone: >-
   You are evaluated individually on your own room. Work alone.
 single: >-
   You are alone in this room.
+binary: >-
+  If the exit opens you score 1 minus a small penalty for each room turn
+  you use; if it does not open you score 0.

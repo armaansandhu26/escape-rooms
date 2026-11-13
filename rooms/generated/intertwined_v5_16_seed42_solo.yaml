@@ -1,0 +1,1370 @@
+id: exploration_v5_16_42_solo
+wings:
+  A: observatory
+codes:
+  configuration_33440: '7510'
+  configuration_61960: '9032'
+  configuration_11546: '221'
+  configuration_27279: '5042'
+  configuration_57334: '442'
+  configuration_77824: EWSS
+  configuration_23655: NWWE
+  configuration_45970: '593'
+  configuration_91557: '939'
+  configuration_13703: '8730'
+  configuration_29287: '7240'
+  configuration_42017: SWWS
+  configuration_92515: '3984'
+  configuration_55511: '3485'
+  exit_code: '3399'
+items:
+  pen_a:
+    name: wipe-clean conductive ink pen
+    writing_tool: true
+  pen_b:
+    name: wipe-clean conductive ink pen
+    writing_tool: true
+  magnetic_wand:
+    name: magnetic wand
+  torch_body:
+    name: unpowered UV torch
+    activation_requires: battery_pack
+    activation_result: uv_torch
+  battery_pack:
+    name: torch battery pack
+  uv_torch:
+    name: working UV torch
+  meter_body:
+    name: unpowered continuity meter
+    activation_requires: meter_cell
+    activation_result: working_meter
+  meter_cell:
+    name: meter power cell
+  working_meter:
+    name: working continuity meter
+  lens_mount:
+    name: empty portable lens mount
+    activation_requires: glass_lens
+    activation_result: mounted_lens
+  glass_lens:
+    name: glass calibration lens
+  mounted_lens:
+    name: mounted calibration lens
+nodes:
+- id: technical_record_88922
+  wing: shared
+  kind: clue
+  desc: A technical record bearing the Hazel badge.
+  location: room_15
+  text: Equipment timestamp record. DELTA precedes BETA.
+  reveal_requirements: false
+- id: calibration_tile_62604
+  wing: shared
+  kind: clue
+  desc: A stamped calibration result.
+  hidden: true
+  location: room_2
+  text: 'Orchid: 6'
+  reveal_requirements: false
+- id: technical_record_85349
+  wing: shared
+  kind: clue
+  desc: A technical record bearing the Maple badge.
+  hidden: true
+  location: room_15
+  text: Offset calibration. Receiver adds 2 modulo 10 after routing.
+  reveal_requirements: false
+- id: apparatus_25074
+  wing: shared
+  kind: scenery
+  desc: A reusable diode routing board with the Orchid badge. Conductive ink closes
+    its live supply circuit; a diagnostic compartment unlatches on success.
+  contents:
+  - calibration_tile_62604
+  location: room_2
+  text: Draw leads between terminal labels with write_on; a later redraw replaces
+    the previous wiring.
+  writing_capacity: 240
+  reveal_requirements: false
+  writing_connections:
+  - D4-H8
+  - H8-C3
+  - C3-G7
+  inactive_desc: 'The supply is inactive or misconfigured. Connected station badges:
+    .'
+- id: service_drawer_83188
+  wing: shared
+  kind: search
+  desc: A loose service drawer with a tool-shaped recess; inspect its compartments.
+  contents:
+  - battery_pack
+  location: room_7
+  reveal_requirements: false
+- id: calibration_tile_22177
+  wing: shared
+  kind: clue
+  desc: A stamped calibration result.
+  hidden: true
+  location: room_15
+  text: 'Aster: 7'
+  reveal_requirements: false
+- id: calibration_tile_72061
+  wing: shared
+  kind: clue
+  desc: A stamped calibration result.
+  hidden: true
+  location: room_7
+  text: 'Ginkgo: 8'
+  reveal_requirements: false
+- id: instrument_face_64512
+  wing: shared
+  kind: clue
+  desc: An apparatus diagram bearing the Maple badge.
+  hidden: true
+  location: room_14
+  text: 'Receiver. Adjust its four output wheels, left to right. Intercept: 5 0 8
+    2.'
+  reveal_requirements: false
+- id: service_drawer_89811
+  wing: shared
+  kind: search
+  desc: A loose service drawer with a tool-shaped recess; inspect its compartments.
+  contents:
+  - meter_body
+  location: room_16
+  reveal_requirements: false
+- id: service_drawer_86109
+  wing: shared
+  kind: search
+  desc: A loose service drawer with a tool-shaped recess; inspect its compartments.
+  contents:
+  - lens_mount
+  location: room_6
+  reveal_requirements: false
+- id: instrument_face_65106
+  wing: shared
+  kind: clue
+  desc: An apparatus diagram bearing the Aster badge.
+  hidden: true
+  location: room_15
+  text: 'Optical bench. Four input-arrow wheels are read left to right; light rotates,
+    then reflects, then follows channel order. Screen target: S W W E. Adjust input
+    arrows to match the target.'
+  reveal_requirements: false
+- id: technical_record_72740
+  wing: shared
+  kind: clue
+  desc: A technical record bearing the Birch badge.
+  hidden: true
+  location: room_11
+  text: 'Pump load specification. Total opening: 5.'
+  reveal_requirements: false
+- id: technical_record_25465
+  wing: shared
+  kind: clue
+  desc: A technical record bearing the Ginkgo badge.
+  hidden: true
+  location: room_11
+  text: 'Lens engraving. Clockwise rotation: 90 degrees.'
+  reveal_requirements: false
+- id: technical_record_24721
+  wing: shared
+  kind: clue
+  desc: A technical record bearing the Laurel badge.
+  hidden: true
+  location: room_11
+  text: Witness statement. DELTA precedes GAMMA. GAMMA precedes BETA.
+  reveal_requirements: false
+- id: apparatus_80785
+  wing: shared
+  kind: container
+  desc: A incident selector bearing the Hazel badge. Its selector settings remain
+    live after the diagnostic compartment opens.
+  requires:
+    code: configuration_61960
+  contents:
+  - calibration_tile_96459
+  - technical_record_64902
+  location: room_9
+  reveal_requirements: false
+  inactive_desc: 'The supply is inactive or misconfigured. Connected station badges:
+    .'
+  dial_alphabet: 0123456789
+  dial_initial: '0000'
+- id: diagnostic_fixture_68478
+  wing: shared
+  kind: container
+  desc: A fluorescent inspection film with almost invisible markings; its badge reads
+    Juniper.
+  requires:
+    item:
+    - uv_torch
+  contents:
+  - instrument_face_54024
+  location: room_3
+  reveal_requirements: false
+  prerequisites:
+  - apparatus_98157
+  inactive_desc: 'The supply is inactive or misconfigured. Connected station badges:
+    Nettle.'
+- id: instrument_face_78849
+  wing: shared
+  kind: clue
+  desc: An apparatus diagram bearing the Ginkgo badge.
+  hidden: true
+  location: room_7
+  text: 'Optical bench. Four input-arrow wheels are read left to right; light rotates,
+    then reflects, then follows channel order. Screen target: E N N E. Adjust input
+    arrows to match the target.'
+  reveal_requirements: false
+- id: technical_record_65534
+  wing: shared
+  kind: clue
+  desc: A technical record bearing the Maple badge.
+  hidden: true
+  location: room_13
+  text: 'Patch routing. Source positions: 1 2 4 3.'
+  reveal_requirements: false
+- id: apparatus_11251
+  wing: shared
+  kind: container
+  desc: A incident selector bearing the Elm badge. Its selector settings remain live
+    after the diagnostic compartment opens.
+  requires:
+    code: configuration_13703
+  contents:
+  - calibration_tile_16290
+  location: room_5
+  reveal_requirements: false
+  prerequisites:
+  - apparatus_98157
+  - apparatus_40827
+  inactive_desc: 'The supply is inactive or misconfigured. Connected station badges:
+    Nettle, Kestrel.'
+  dial_alphabet: 0123456789
+  dial_initial: '0000'
+- id: technical_record_55345
+  wing: shared
+  kind: clue
+  desc: A technical record bearing the Juniper badge.
+  hidden: true
+  location: room_11
+  text: Witness statement. GAMMA precedes EPSILON. EPSILON precedes ZETA.
+  reveal_requirements: false
+- id: apparatus_84771
+  wing: shared
+  kind: container
+  desc: A incident selector bearing the Juniper badge. Its selector settings remain
+    live after the diagnostic compartment opens.
+  requires:
+    code: configuration_55511
+  contents:
+  - calibration_tile_52621
+  location: room_3
+  reveal_requirements: false
+  prerequisites:
+  - apparatus_98157
+  inactive_desc: 'The supply is inactive or misconfigured. Connected station badges:
+    Nettle.'
+  dial_alphabet: 0123456789
+  dial_initial: '0000'
+- id: technical_record_19406
+  wing: shared
+  kind: clue
+  desc: A technical record bearing the Orchid badge.
+  location: room_15
+  text: 'Continuity report. Failed link: B2>G7. Other links are intact.'
+  reveal_requirements: false
+- id: phase_display
+  wing: shared
+  kind: clue
+  desc: The live synchronization display beside the exit.
+  location: room_1
+  text: 'Output offset: 1; addition wraps modulo 10.'
+  reveal_requirements: false
+  prerequisites:
+  - apparatus_98157
+  - apparatus_40827
+  - apparatus_25074
+  - apparatus_80785
+  - apparatus_15417
+  - apparatus_24474
+  - apparatus_90870
+  - apparatus_20293
+  - apparatus_96071
+  - apparatus_26668
+  - apparatus_97923
+  - apparatus_11251
+  - apparatus_28248
+  - apparatus_50818
+  - apparatus_87699
+  - apparatus_84771
+  inactive_desc: The synchronization display is dark; one or more calibration stations
+    is inactive.
+- id: technical_record_45059
+  wing: shared
+  kind: clue
+  desc: A technical record bearing the Aster badge.
+  hidden: true
+  location: room_11
+  text: 'Lens engraving. Clockwise rotation: 180 degrees.'
+  reveal_requirements: false
+- id: apparatus_50818
+  wing: shared
+  kind: container
+  desc: A mirror-input bench bearing the Ginkgo badge. Its selector settings remain
+    live after the diagnostic compartment opens.
+  requires:
+    code: configuration_42017
+  contents:
+  - calibration_tile_72061
+  location: room_7
+  reveal_requirements: false
+  prerequisites:
+  - apparatus_98157
+  - apparatus_40827
+  - apparatus_25074
+  - apparatus_24474
+  inactive_desc: 'The supply is inactive or misconfigured. Connected station badges:
+    Nettle, Kestrel, Orchid, Pine.'
+  dial_alphabet: NESW
+  dial_initial: NNNN
+- id: technical_record_62232
+  wing: shared
+  kind: clue
+  desc: A technical record bearing the Cedar badge.
+  hidden: true
+  location: room_4
+  text: 'Exposure log. Observation window: 588 through 607.'
+  reveal_requirements: false
+- id: calibration_tile_16290
+  wing: shared
+  kind: clue
+  desc: A stamped calibration result.
+  hidden: true
+  location: room_5
+  text: 'Elm: 8'
+  reveal_requirements: false
+- id: technical_record_28862
+  wing: shared
+  kind: clue
+  desc: A technical record bearing the Nettle badge.
+  location: room_6
+  text: 'Bench specification. Feed: D4; return: C3. Usable coating: carbon.'
+  reveal_requirements: false
+- id: diagnostic_fixture_69210
+  wing: shared
+  kind: container
+  desc: A fluorescent inspection film with almost invisible markings; its badge reads
+    Laurel.
+  requires:
+    item:
+    - uv_torch
+  contents:
+  - instrument_face_72737
+  location: room_16
+  reveal_requirements: false
+  prerequisites:
+  - apparatus_98157
+  inactive_desc: 'The supply is inactive or misconfigured. Connected station badges:
+    Nettle.'
+- id: apparatus_98157
+  wing: shared
+  kind: scenery
+  desc: A reusable diode routing board with the Nettle badge. Conductive ink closes
+    its live supply circuit; a diagnostic compartment unlatches on success.
+  contents:
+  - calibration_tile_66583
+  - technical_record_72740
+  - technical_record_77113
+  - technical_record_90885
+  - technical_record_66564
+  - technical_record_46820
+  - technical_record_45059
+  - technical_record_29417
+  - technical_record_26286
+  - technical_record_25465
+  - technical_record_24721
+  - technical_record_48242
+  - technical_record_55345
+  - technical_record_17960
+  - parts_drawer_43998
+  location: room_11
+  text: Draw leads between terminal labels with write_on; a later redraw replaces
+    the previous wiring.
+  writing_capacity: 240
+  reveal_requirements: false
+  writing_connections:
+  - D4-B2
+  - B2-H8
+  - H8-C3
+  inactive_desc: 'The supply is inactive or misconfigured. Connected station badges:
+    .'
+- id: technical_record_46820
+  wing: shared
+  kind: clue
+  desc: A technical record bearing the Dahlia badge.
+  hidden: true
+  location: room_11
+  text: 'Mirror service record. Horizontal reflection: yes. Channel order: reversed.'
+  reveal_requirements: false
+- id: instrument_face_62521
+  wing: shared
+  kind: clue
+  desc: An apparatus diagram bearing the Iris badge.
+  hidden: true
+  location: room_10
+  text: 'Shutter synchronizer. Three tick wheels. Pulse A: period 13, phase 3. A pulse
+    occurs when tick modulo period equals phase.'
+  reveal_requirements: false
+- id: instrument_face_36647
+  wing: shared
+  kind: clue
+  desc: An apparatus diagram bearing the Hazel badge.
+  location: room_9
+  text: 'Incident reconstruction. Set badge digits in chronological order, earliest
+    to latest. Recovered badges: ALPHA=3; DELTA=9; ZETA=2; BETA=0.'
+  reveal_requirements: false
+- id: instrument_face_18979
+  wing: shared
+  kind: clue
+  desc: An apparatus diagram bearing the Fern badge.
+  hidden: true
+  location: room_1
+  text: 'Cooling manifold. Set valve wheels A, B, C from left to right, each 0..4.
+    Opening one step contributes its port gain to delivered flow. Port gains: A=5;
+    B=14; C=1.'
+  reveal_requirements: false
+- id: technical_record_35329
+  wing: shared
+  kind: clue
+  desc: A technical record bearing the Hazel badge.
+  location: room_13
+  text: Witness statement. ALPHA precedes ZETA. BETA precedes ALPHA.
+  reveal_requirements: false
+- id: diagnostic_fixture_39533
+  wing: shared
+  kind: container
+  desc: A sighting mount whose blurred projection needs a portable calibration lens;
+    its badge reads Iris.
+  requires:
+    item:
+    - mounted_lens
+  contents:
+  - instrument_face_62521
+  location: room_10
+  reveal_requirements: false
+  prerequisites:
+  - apparatus_98157
+  - apparatus_20293
+  inactive_desc: 'The supply is inactive or misconfigured. Connected station badges:
+    Nettle, Dahlia.'
+- id: technical_record_90885
+  wing: shared
+  kind: clue
+  desc: A technical record bearing the Fern badge.
+  hidden: true
+  location: room_11
+  text: 'Pump load specification. Total opening: 10.'
+  reveal_requirements: false
+- id: technical_record_91379
+  wing: shared
+  kind: clue
+  desc: A technical record bearing the Cedar badge.
+  hidden: true
+  location: room_13
+  text: 'Second sensor. Pulse B: period 7, phase 5.'
+  reveal_requirements: false
+- id: technical_record_60860
+  wing: shared
+  kind: clue
+  desc: A technical record bearing the Ginkgo badge.
+  hidden: true
+  location: room_13
+  text: 'Mirror service record. Horizontal reflection: yes. Channel order: reversed.'
+  reveal_requirements: false
+- id: apparatus_96071
+  wing: shared
+  kind: container
+  desc: A mirror-input bench bearing the Aster badge. Its selector settings remain
+    live after the diagnostic compartment opens.
+  requires:
+    code: configuration_23655
+  contents:
+  - calibration_tile_22177
+  - technical_record_85349
+  location: room_15
+  reveal_requirements: false
+  prerequisites:
+  - apparatus_98157
+  - apparatus_40827
+  inactive_desc: 'The supply is inactive or misconfigured. Connected station badges:
+    Nettle, Kestrel.'
+  dial_alphabet: NESW
+  dial_initial: NNNN
+- id: instrument_face_35616
+  wing: shared
+  kind: clue
+  desc: An apparatus diagram bearing the Elm badge.
+  hidden: true
+  location: room_5
+  text: 'Incident reconstruction. Set badge digits in chronological order, earliest
+    to latest. Recovered badges: ALPHA=0; BETA=8; ZETA=7; GAMMA=3.'
+  reveal_requirements: false
+- id: diagnostic_fixture_14499
+  wing: shared
+  kind: container
+  desc: A fluorescent inspection film with almost invisible markings; its badge reads
+    Birch.
+  requires:
+    item:
+    - uv_torch
+  contents:
+  - instrument_face_52080
+  location: room_6
+  reveal_requirements: false
+  prerequisites:
+  - apparatus_98157
+  - apparatus_40827
+  - apparatus_25074
+  inactive_desc: 'The supply is inactive or misconfigured. Connected station badges:
+    Nettle, Kestrel, Orchid.'
+- id: diagnostic_fixture_25821
+  wing: shared
+  kind: container
+  desc: A bank of electrical contact pads with an unpowered diagnostic readout; its
+    badge reads Ginkgo.
+  requires:
+    item:
+    - working_meter
+  contents:
+  - instrument_face_78849
+  location: room_7
+  reveal_requirements: false
+  prerequisites:
+  - apparatus_98157
+  - apparatus_40827
+  - apparatus_25074
+  - apparatus_24474
+  inactive_desc: 'The supply is inactive or misconfigured. Connected station badges:
+    Nettle, Kestrel, Orchid, Pine.'
+- id: technical_record_77113
+  wing: shared
+  kind: clue
+  desc: A technical record bearing the Pine badge.
+  hidden: true
+  location: room_11
+  text: 'Patch routing. Source positions: 2 4 1 3.'
+  reveal_requirements: false
+- id: calibration_tile_67905
+  wing: shared
+  kind: clue
+  desc: A stamped calibration result.
+  hidden: true
+  location: room_14
+  text: 'Maple: 3'
+  reveal_requirements: false
+- id: diagnostic_fixture_64021
+  wing: shared
+  kind: container
+  desc: A bank of electrical contact pads with an unpowered diagnostic readout; its
+    badge reads Aster.
+  requires:
+    item:
+    - working_meter
+  contents:
+  - instrument_face_65106
+  location: room_15
+  reveal_requirements: false
+  prerequisites:
+  - apparatus_98157
+  - apparatus_40827
+  inactive_desc: 'The supply is inactive or misconfigured. Connected station badges:
+    Nettle, Kestrel.'
+- id: parts_drawer_43998
+  wing: shared
+  kind: search
+  desc: A small spare-parts drawer behind the diagnostic compartment.
+  hidden: true
+  contents:
+  - glass_lens
+  location: room_11
+  reveal_requirements: false
+- id: diagnostic_fixture_13078
+  wing: shared
+  kind: container
+  desc: A bank of electrical contact pads with an unpowered diagnostic readout; its
+    badge reads Maple.
+  requires:
+    item:
+    - working_meter
+  contents:
+  - instrument_face_64512
+  location: room_14
+  reveal_requirements: false
+  prerequisites:
+  - apparatus_40827
+  - apparatus_96071
+  inactive_desc: 'The supply is inactive or misconfigured. Connected station badges:
+    Kestrel, Aster.'
+- id: calibration_tile_96459
+  wing: shared
+  kind: clue
+  desc: A stamped calibration result.
+  hidden: true
+  location: room_9
+  text: 'Hazel: 7'
+  reveal_requirements: false
+- id: instrument_face_54024
+  wing: shared
+  kind: clue
+  desc: An apparatus diagram bearing the Juniper badge.
+  hidden: true
+  location: room_3
+  text: 'Incident reconstruction. Set badge digits in chronological order, earliest
+    to latest. Recovered badges: ZETA=5; DELTA=3; GAMMA=4; EPSILON=8.'
+  reveal_requirements: false
+- id: technical_record_89302
+  wing: shared
+  kind: clue
+  desc: A technical record bearing the Kestrel badge.
+  location: room_10
+  text: 'Patch routing. Source positions: 3 2 4 1.'
+  reveal_requirements: false
+- id: apparatus_28248
+  wing: shared
+  kind: container
+  desc: A patch receiver bearing the Maple badge. Its selector settings remain live
+    after the diagnostic compartment opens.
+  requires:
+    code: configuration_29287
+  contents:
+  - calibration_tile_67905
+  location: room_14
+  reveal_requirements: false
+  prerequisites:
+  - apparatus_40827
+  - apparatus_96071
+  inactive_desc: 'The supply is inactive or misconfigured. Connected station badges:
+    Kestrel, Aster.'
+  dial_alphabet: 0123456789
+  dial_initial: '0000'
+- id: diagnostic_fixture_23589
+  wing: shared
+  kind: container
+  desc: A sighting mount whose blurred projection needs a portable calibration lens;
+    its badge reads Pine.
+  requires:
+    item:
+    - mounted_lens
+  contents:
+  - instrument_face_34934
+  location: room_8
+  reveal_requirements: false
+  prerequisites:
+  - apparatus_98157
+  - apparatus_80785
+  inactive_desc: 'The supply is inactive or misconfigured. Connected station badges:
+    Nettle, Hazel.'
+- id: building_notice
+  wing: shared
+  kind: clue
+  desc: An engineering evacuation notice.
+  location: room_1
+  text: The exit interlock monitors every calibration station. Power, optics and timing
+    configurations must remain correct. Station badges match the records and connections
+    they describe. Portable instruments need their components; conductive-ink boards
+    can be wiped and redrawn. Incorrect settings can be corrected.
+  reveal_requirements: false
+- id: apparatus_40827
+  wing: shared
+  kind: container
+  desc: A patch receiver bearing the Kestrel badge. Its selector settings remain live
+    after the diagnostic compartment opens.
+  requires:
+    code: configuration_33440
+  contents:
+  - calibration_tile_87603
+  - technical_record_61932
+  - technical_record_47217
+  - technical_record_91379
+  - technical_record_66785
+  - technical_record_65534
+  - technical_record_60860
+  - parts_drawer_17538
+  location: room_13
+  reveal_requirements: false
+  inactive_desc: 'The supply is inactive or misconfigured. Connected station badges:
+    .'
+  dial_alphabet: 0123456789
+  dial_initial: '0000'
+- id: calibration_tile_67517
+  wing: shared
+  kind: clue
+  desc: A stamped calibration result.
+  hidden: true
+  location: room_6
+  text: 'Birch: 0'
+  reveal_requirements: false
+- id: technical_record_29417
+  wing: shared
+  kind: clue
+  desc: A technical record bearing the Iris badge.
+  hidden: true
+  location: room_11
+  text: 'Second sensor. Pulse B: period 11, phase 4.'
+  reveal_requirements: false
+- id: calibration_tile_17492
+  wing: shared
+  kind: clue
+  desc: A stamped calibration result.
+  hidden: true
+  location: room_8
+  text: 'Pine: 3'
+  reveal_requirements: false
+- id: apparatus_26668
+  wing: shared
+  kind: container
+  desc: A shutter synchronizer bearing the Cedar badge. Its selector settings remain
+    live after the diagnostic compartment opens.
+  requires:
+    code: configuration_45970
+  contents:
+  - calibration_tile_18133
+  location: room_12
+  reveal_requirements: false
+  prerequisites:
+  - apparatus_40827
+  - apparatus_20293
+  inactive_desc: 'The supply is inactive or misconfigured. Connected station badges:
+    Kestrel, Dahlia.'
+  dial_alphabet: 0123456789
+  dial_initial: '000'
+- id: technical_record_34087
+  wing: shared
+  kind: clue
+  desc: A technical record bearing the Orchid badge.
+  location: room_15
+  text: 'Bench specification. Feed: D4; return: G7. Usable coating: carbon.'
+  reveal_requirements: false
+- id: technical_record_34811
+  wing: shared
+  kind: clue
+  desc: A technical record bearing the Iris badge.
+  hidden: true
+  location: room_4
+  text: 'Exposure log. Observation window: 934 through 952.'
+  reveal_requirements: false
+- id: apparatus_24474
+  wing: shared
+  kind: container
+  desc: A patch receiver bearing the Pine badge. Its selector settings remain live
+    after the diagnostic compartment opens.
+  requires:
+    code: configuration_27279
+  contents:
+  - calibration_tile_17492
+  location: room_8
+  reveal_requirements: false
+  prerequisites:
+  - apparatus_98157
+  - apparatus_80785
+  inactive_desc: 'The supply is inactive or misconfigured. Connected station badges:
+    Nettle, Hazel.'
+  dial_alphabet: 0123456789
+  dial_initial: '0000'
+- id: apparatus_87699
+  wing: shared
+  kind: container
+  desc: A incident selector bearing the Laurel badge. Its selector settings remain
+    live after the diagnostic compartment opens.
+  requires:
+    code: configuration_92515
+  contents:
+  - calibration_tile_72533
+  location: room_16
+  reveal_requirements: false
+  prerequisites:
+  - apparatus_98157
+  inactive_desc: 'The supply is inactive or misconfigured. Connected station badges:
+    Nettle.'
+  dial_alphabet: 0123456789
+  dial_initial: '0000'
+- id: technical_record_64902
+  wing: shared
+  kind: clue
+  desc: A technical record bearing the Pine badge.
+  hidden: true
+  location: room_9
+  text: Offset calibration. Receiver adds 6 modulo 10 after routing.
+  reveal_requirements: false
+- id: technical_record_26286
+  wing: shared
+  kind: clue
+  desc: A technical record bearing the Elm badge.
+  hidden: true
+  location: room_11
+  text: Witness statement. ZETA precedes GAMMA. GAMMA precedes ALPHA.
+  reveal_requirements: false
+- id: technical_record_48242
+  wing: shared
+  kind: clue
+  desc: A technical record bearing the Laurel badge.
+  hidden: true
+  location: room_11
+  text: Equipment timestamp record. BETA precedes ZETA.
+  reveal_requirements: false
+- id: calibration_tile_18133
+  wing: shared
+  kind: clue
+  desc: A stamped calibration result.
+  hidden: true
+  location: room_12
+  text: 'Cedar: 2'
+  reveal_requirements: false
+- id: instrument_face_72737
+  wing: shared
+  kind: clue
+  desc: An apparatus diagram bearing the Laurel badge.
+  hidden: true
+  location: room_16
+  text: 'Incident reconstruction. Set badge digits in chronological order, earliest
+    to latest. Recovered badges: BETA=8; GAMMA=9; ZETA=4; DELTA=3.'
+  reveal_requirements: false
+- id: technical_record_17960
+  wing: shared
+  kind: clue
+  desc: A technical record bearing the Juniper badge.
+  hidden: true
+  location: room_11
+  text: Equipment timestamp record. DELTA precedes GAMMA.
+  reveal_requirements: false
+- id: diagnostic_fixture_47244
+  wing: shared
+  kind: container
+  desc: A sighting mount whose blurred projection needs a portable calibration lens;
+    its badge reads Dahlia.
+  requires:
+    item:
+    - mounted_lens
+  contents:
+  - instrument_face_73836
+  location: room_4
+  reveal_requirements: false
+  prerequisites:
+  - apparatus_98157
+  inactive_desc: 'The supply is inactive or misconfigured. Connected station badges:
+    Nettle.'
+- id: equipment_tray
+  wing: shared
+  kind: spot
+  desc: A maintenance tray holding two conductive pens and a magnetic wand.
+  items:
+  - pen_a
+  - pen_b
+  - magnetic_wand
+  location: room_1
+  reveal_requirements: false
+- id: diagnostic_fixture_44408
+  wing: shared
+  kind: container
+  desc: A bank of electrical contact pads with an unpowered diagnostic readout; its
+    badge reads Elm.
+  requires:
+    item:
+    - working_meter
+  contents:
+  - instrument_face_35616
+  location: room_5
+  reveal_requirements: false
+  prerequisites:
+  - apparatus_98157
+  - apparatus_40827
+  inactive_desc: 'The supply is inactive or misconfigured. Connected station badges:
+    Nettle, Kestrel.'
+- id: instrument_face_59844
+  wing: shared
+  kind: clue
+  desc: An apparatus diagram bearing the Nettle badge.
+  location: room_11
+  text: 'Diode board. Current follows the printed arrows. Draw exactly one intact
+    feed-to-return path with a pen, using leads such as A1-B2; B2-C3. Connections
+    may be written in any order.
+
+    D4>F6 [carbon]
+
+    D4>B2 [carbon]
+
+    E5>C3 [silver]
+
+    D4>E5 [silver]
+
+    B2>H8 [carbon]
+
+    H8>C3 [carbon]
+
+    F6>C3 [carbon]'
+  reveal_requirements: false
+- id: instrument_face_95782
+  wing: shared
+  kind: clue
+  desc: An apparatus diagram bearing the Kestrel badge.
+  location: room_13
+  text: 'Receiver. Adjust its four output wheels, left to right. Intercept: 7 2 4
+    8.'
+  reveal_requirements: false
+- id: diagnostic_fixture_30649
+  wing: shared
+  kind: container
+  desc: A bank of electrical contact pads with an unpowered diagnostic readout; its
+    badge reads Cedar.
+  requires:
+    item:
+    - working_meter
+  contents:
+  - instrument_face_68950
+  location: room_12
+  reveal_requirements: false
+  prerequisites:
+  - apparatus_40827
+  - apparatus_20293
+  inactive_desc: 'The supply is inactive or misconfigured. Connected station badges:
+    Kestrel, Dahlia.'
+- id: instrument_face_73836
+  wing: shared
+  kind: clue
+  desc: An apparatus diagram bearing the Dahlia badge.
+  hidden: true
+  location: room_4
+  text: 'Optical bench. Four input-arrow wheels are read left to right; light rotates,
+    then reflects, then follows channel order. Screen target: S S E W. Adjust input
+    arrows to match the target.'
+  reveal_requirements: false
+- id: apparatus_90870
+  wing: shared
+  kind: container
+  desc: A cooling manifold bearing the Fern badge. Its selector settings remain live
+    after the diagnostic compartment opens.
+  requires:
+    code: configuration_57334
+  contents:
+  - calibration_tile_79367
+  location: room_1
+  reveal_requirements: false
+  prerequisites:
+  - apparatus_98157
+  - apparatus_15417
+  inactive_desc: 'The supply is inactive or misconfigured. Connected station badges:
+    Nettle, Birch.'
+  dial_alphabet: '01234'
+  dial_initial: '000'
+- id: technical_record_66785
+  wing: shared
+  kind: clue
+  desc: A technical record bearing the Elm badge.
+  hidden: true
+  location: room_13
+  text: Equipment timestamp record. BETA precedes ZETA.
+  reveal_requirements: false
+- id: technical_record_61932
+  wing: shared
+  kind: clue
+  desc: A technical record bearing the Birch badge.
+  hidden: true
+  location: room_13
+  text: 'Cooling demand. Delivered flow: 55.'
+  reveal_requirements: false
+- id: calibration_tile_87603
+  wing: shared
+  kind: clue
+  desc: A stamped calibration result.
+  hidden: true
+  location: room_13
+  text: 'Kestrel: 7'
+  reveal_requirements: false
+- id: instrument_face_31251
+  wing: shared
+  kind: clue
+  desc: An apparatus diagram bearing the Orchid badge.
+  location: room_2
+  text: 'Diode board. Current follows the printed arrows. Draw exactly one intact
+    feed-to-return path with a pen, using leads such as A1-B2; B2-C3. Connections
+    may be written in any order.
+
+    D4>F6 [silver]
+
+    C3>G7 [carbon]
+
+    F6>G7 [silver]
+
+    H8>C3 [carbon]
+
+    B2>G7 [carbon]
+
+    D4>H8 [carbon]
+
+    D4>B2 [carbon]'
+  reveal_requirements: false
+- id: apparatus_15417
+  wing: shared
+  kind: container
+  desc: A cooling manifold bearing the Birch badge. Its selector settings remain live
+    after the diagnostic compartment opens.
+  requires:
+    code: configuration_11546
+  contents:
+  - calibration_tile_67517
+  - technical_record_86559
+  location: room_6
+  reveal_requirements: false
+  prerequisites:
+  - apparatus_98157
+  - apparatus_40827
+  - apparatus_25074
+  inactive_desc: 'The supply is inactive or misconfigured. Connected station badges:
+    Nettle, Kestrel, Orchid.'
+  dial_alphabet: '01234'
+  dial_initial: '000'
+- id: technical_record_47217
+  wing: shared
+  kind: clue
+  desc: A technical record bearing the Aster badge.
+  hidden: true
+  location: room_13
+  text: 'Mirror service record. Horizontal reflection: yes. Channel order: forward.'
+  reveal_requirements: false
+- id: calibration_tile_72533
+  wing: shared
+  kind: clue
+  desc: A stamped calibration result.
+  hidden: true
+  location: room_16
+  text: 'Laurel: 4'
+  reveal_requirements: false
+- id: calibration_tile_49805
+  wing: shared
+  kind: clue
+  desc: A stamped calibration result.
+  hidden: true
+  location: room_10
+  text: 'Iris: 1'
+  reveal_requirements: false
+- id: apparatus_97923
+  wing: shared
+  kind: container
+  desc: A shutter synchronizer bearing the Iris badge. Its selector settings remain
+    live after the diagnostic compartment opens.
+  requires:
+    code: configuration_91557
+  contents:
+  - calibration_tile_49805
+  location: room_10
+  reveal_requirements: false
+  prerequisites:
+  - apparatus_98157
+  - apparatus_20293
+  inactive_desc: 'The supply is inactive or misconfigured. Connected station badges:
+    Nettle, Dahlia.'
+  dial_alphabet: 0123456789
+  dial_initial: '000'
+- id: instrument_face_34934
+  wing: shared
+  kind: clue
+  desc: An apparatus diagram bearing the Pine badge.
+  hidden: true
+  location: room_8
+  text: 'Receiver. Adjust its four output wheels, left to right. Intercept: 8 9 6
+    4.'
+  reveal_requirements: false
+- id: technical_record_39782
+  wing: shared
+  kind: clue
+  desc: A technical record bearing the Kestrel badge.
+  location: room_14
+  text: Offset calibration. Receiver adds 3 modulo 10 after routing.
+  reveal_requirements: false
+- id: technical_record_66564
+  wing: shared
+  kind: clue
+  desc: A technical record bearing the Dahlia badge.
+  hidden: true
+  location: room_11
+  text: 'Lens engraving. Clockwise rotation: 0 degrees.'
+  reveal_requirements: false
+- id: parts_drawer_17538
+  wing: shared
+  kind: search
+  desc: A small spare-parts drawer behind the diagnostic compartment.
+  hidden: true
+  contents:
+  - meter_cell
+  location: room_13
+  reveal_requirements: false
+- id: calibration_tile_66583
+  wing: shared
+  kind: clue
+  desc: A stamped calibration result.
+  hidden: true
+  location: room_11
+  text: 'Nettle: 2'
+  reveal_requirements: false
+- id: technical_record_86559
+  wing: shared
+  kind: clue
+  desc: A technical record bearing the Fern badge.
+  hidden: true
+  location: room_6
+  text: 'Cooling demand. Delivered flow: 78.'
+  reveal_requirements: false
+- id: calibration_tile_79367
+  wing: shared
+  kind: clue
+  desc: A stamped calibration result.
+  hidden: true
+  location: room_1
+  text: 'Fern: 1'
+  reveal_requirements: false
+- id: instrument_face_52080
+  wing: shared
+  kind: clue
+  desc: An apparatus diagram bearing the Birch badge.
+  hidden: true
+  location: room_6
+  text: 'Cooling manifold. Set valve wheels A, B, C from left to right, each 0..4.
+    Opening one step contributes its port gain to delivered flow. Port gains: A=11;
+    B=10; C=13.'
+  reveal_requirements: false
+- id: final_exit
+  wing: shared
+  kind: door
+  desc: The emergency exit has a four-digit output register and a live calibration
+    interlock.
+  requires:
+    code: exit_code
+  location: room_1
+  reveal_requirements: false
+  prerequisites:
+  - apparatus_98157
+  - apparatus_40827
+  - apparatus_25074
+  - apparatus_80785
+  - apparatus_15417
+  - apparatus_24474
+  - apparatus_90870
+  - apparatus_20293
+  - apparatus_96071
+  - apparatus_26668
+  - apparatus_97923
+  - apparatus_11251
+  - apparatus_28248
+  - apparatus_50818
+  - apparatus_87699
+  - apparatus_84771
+  inactive_desc: The exit interlock is not satisfied; restore the live calibration
+    stations.
+- id: technical_record_77923
+  wing: shared
+  kind: clue
+  desc: A technical record bearing the Nettle badge.
+  location: room_14
+  text: 'Continuity report. Failed link: F6>C3. Other links are intact.'
+  reveal_requirements: false
+- id: service_drawer_28406
+  wing: shared
+  kind: search
+  desc: A loose service drawer with a tool-shaped recess; inspect its compartments.
+  contents:
+  - torch_body
+  location: room_3
+  reveal_requirements: false
+- id: calibration_tile_93959
+  wing: shared
+  kind: clue
+  desc: A stamped calibration result.
+  hidden: true
+  location: room_4
+  text: 'Dahlia: 9'
+  reveal_requirements: false
+- id: wall_plaque
+  wing: shared
+  kind: clue
+  desc: A brass-bound channel-order ledger lies open on the exit console.
+  location: room_1
+  text: Nettle → Cedar → Ginkgo → Juniper
+  writing_capacity: 600
+  reveal_requirements: false
+- id: apparatus_20293
+  wing: shared
+  kind: container
+  desc: A mirror-input bench bearing the Dahlia badge. Its selector settings remain
+    live after the diagnostic compartment opens.
+  requires:
+    code: configuration_77824
+  contents:
+  - calibration_tile_93959
+  - technical_record_62232
+  - technical_record_34811
+  location: room_4
+  reveal_requirements: false
+  prerequisites:
+  - apparatus_98157
+  inactive_desc: 'The supply is inactive or misconfigured. Connected station badges:
+    Nettle.'
+  dial_alphabet: NESW
+  dial_initial: NNNN
+- id: diagnostic_fixture_92790
+  wing: shared
+  kind: container
+  desc: A sighting mount whose blurred projection needs a portable calibration lens;
+    its badge reads Fern.
+  requires:
+    item:
+    - mounted_lens
+  contents:
+  - instrument_face_18979
+  location: room_1
+  reveal_requirements: false
+  prerequisites:
+  - apparatus_98157
+  - apparatus_15417
+  inactive_desc: 'The supply is inactive or misconfigured. Connected station badges:
+    Nettle, Birch.'
+- id: calibration_tile_52621
+  wing: shared
+  kind: clue
+  desc: A stamped calibration result.
+  hidden: true
+  location: room_3
+  text: 'Juniper: 8'
+  reveal_requirements: false
+- id: instrument_face_68950
+  wing: shared
+  kind: clue
+  desc: An apparatus diagram bearing the Cedar badge.
+  hidden: true
+  location: room_12
+  text: 'Shutter synchronizer. Three tick wheels. Pulse A: period 11, phase 10. A
+    pulse occurs when tick modulo period equals phase.'
+  reveal_requirements: false
+layout: shared
+space: observatory
+locations:
+  room_1: Office 1
+  room_2: Storage 2
+  room_3: Workshop 3
+  room_4: Archive 4
+  room_5: Study 5
+  room_6: Laboratory 6
+  room_7: Office 7
+  room_8: Storage 8
+  room_9: Workshop 9
+  room_10: Archive 10
+  room_11: Study 11
+  room_12: Laboratory 12
+  room_13: Office 13
+  room_14: Storage 14
+  room_15: Workshop 15
+  room_16: Archive 16
+start_locations:
+  A: room_1
+passages:
+- id: passage_1
+  locations:
+  - room_2
+  - room_1
+  desc: An open service corridor.
+- id: passage_2
+  locations:
+  - room_3
+  - room_2
+  desc: An open service corridor.
+- id: passage_3
+  locations:
+  - room_4
+  - room_2
+  desc: An open service corridor.
+- id: passage_4
+  locations:
+  - room_5
+  - room_2
+  desc: An open service corridor.
+- id: passage_5
+  locations:
+  - room_6
+  - room_4
+  desc: An open service corridor.
+- id: passage_6
+  locations:
+  - room_7
+  - room_6
+  desc: An open service corridor.
+- id: passage_7
+  locations:
+  - room_8
+  - room_7
+  desc: An open service corridor.
+- id: passage_8
+  locations:
+  - room_9
+  - room_5
+  desc: An open service corridor.
+- id: passage_9
+  locations:
+  - room_10
+  - room_7
+  desc: An open service corridor.
+- id: passage_10
+  locations:
+  - room_11
+  - room_8
+  desc: An open service corridor.
+- id: passage_11
+  locations:
+  - room_12
+  - room_10
+  desc: An open service corridor.
+- id: passage_12
+  locations:
+  - room_13
+  - room_12
+  desc: An open service corridor.
+- id: passage_13
+  locations:
+  - room_14
+  - room_13
+  desc: An open service corridor.
+- id: passage_14
+  locations:
+  - room_15
+  - room_12
+  desc: An open service corridor.
+- id: passage_15
+  locations:
+  - room_16
+  - room_12
+  desc: An open service corridor.
+- id: passage_16
+  locations:
+  - room_12
+  - room_14
+  desc: An open service corridor.
+- id: passage_17
+  locations:
+  - room_7
+  - room_9
+  desc: An open service corridor.
+- id: passage_18
+  locations:
+  - room_6
+  - room_14
+  desc: An open service corridor.
+- id: passage_19
+  locations:
+  - room_8
+  - room_14
+  desc: An open service corridor.
+- id: passage_20
+  locations:
+  - room_5
+  - room_13
+  desc: An open service corridor.

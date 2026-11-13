@@ -33,8 +33,8 @@ def test_station_clarification_changes_only_descriptions_and_protocol_identity()
     assert "cannot be picked up" in explicit.room.node("unpowered_torch").desc
     assert explicit.metadata["torch_affordance"] == "explicit_station"
     assert "fixed torch assembly station" in generate_exploration_episode(
-        42, torch_affordance="explicit_station").room.node("unpowered_torch").desc
-    assert "unpowered_torch" in generate_exploration_episode(42).room.items
+        42, version=2, torch_affordance="explicit_station").room.node("unpowered_torch").desc
+    assert "unpowered_torch" in generate_exploration_episode(42, version=2).room.items
 
 
 def test_torch_diagnostic_has_real_prerequisites_and_no_initial_answer():

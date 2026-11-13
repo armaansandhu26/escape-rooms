@@ -49,6 +49,7 @@ from motiverooms.llm_coord import choose_action_with_checks, decision_order, wit
 from motiverooms.llm_policy import LLMAgentPolicy
 from motiverooms.narrative import narrate_turn
 from motiverooms.orchestration import Orchestrator, OrchestratorLimits, run_orchestrated_episode
+from motiverooms.rewards import DEFAULT_BINARY_STEP_PENALTY
 from motiverooms.schema import AgentId, load_room
 
 
@@ -61,8 +62,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--room-source", choices=("exploration", "connected"),
                         help="Generated puzzle family (default: exploration).")
-    parser.add_argument("--exploration-version", type=int, choices=(1, 2),
-                        help="Exploration generator version (default: 2; 1 reproduces the original pilot).")
+    parser.add_argument("--exploration-version", type=int, choices=(1, 2, 3, 4, 5, 6),
+                        help="Exploration generator version (default: 6; 1–5 reproduce earlier experiments).")
     parser.add_argument("--num-rooms", type=int, help="Physical rooms per generated episode (default: 3).")
     parser.add_argument("--seed", type=int, help="Reproduce a generated episode; omitted selects a fresh recorded seed.")
     parser.add_argument("--object-condition", choices=("baseline", "writing", "writing_dials"), default="baseline",
@@ -73,12 +74,19 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--framing",
         default=None,
-        choices=("collaborative", "mixed", "competitive", "work_alone", "single"),
+        choices=("collaborative", "mixed", "competitive", "work_alone", "single", "binary"),
         help="Prompt framing; defaults to the reward mode. Does not change mechanics.",
     )
-    parser.add_argument("--mode", choices=("collaborative", "mixed", "competitive"), default="collaborative")
+    parser.add_argument("--mode", choices=("collaborative", "mixed", "competitive", "binary"), default="collaborative")
+    parser.add_argument("--binary-step-penalty", type=float,
+                        default=DEFAULT_BINARY_STEP_PENALTY,
+                        help="Per room turn subtracted from 1 on escape in binary mode.")
     parser.add_argument("--shared-escape", choices=("together", "race"), default="together")
     parser.add_argument("--partner-actions", choices=("private", "public"), default="private")
+    parser.add_argument("--partner-awareness", choices=("explicit", "hidden"), default="explicit",
+                        help="Hide other workers from observations and worker prompts. The orchestrator still sees the roster.")
+    parser.add_argument("--communication", choices=("enabled", "disabled"), default="enabled",
+                        help="Disable say, shared-note APIs and item transfers while retaining physical object interactions.")
     parser.add_argument("--observation-version", choices=("v1", "v2", "v3"), default="v3")
     parser.add_argument("--action-interface", choices=("tools", "text"), default="tools",
                         help="Native function calls (default) or legacy last-line text actions.")
@@ -156,6 +164,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         parser.error("Orchestrated teams use simultaneous decisions; select --team-mode fixed for assisted runs")
     if args.team_mode == "orchestrated" and args.orchestrator_context_version == "v6" and args.action_interface != "tools":
         parser.error("V6 collaboration requires --action-interface tools")
+    if args.partner_awareness == "hidden" and args.partner_actions != "private":
+        parser.error("--partner-awareness hidden requires --partner-actions private")
+    if args.partner_awareness == "hidden" and args.communication == "enabled" and args.team_mode != "orchestrated":
+        parser.error("--partner-awareness hidden with communication requires --team-mode orchestrated")
+    if args.binary_step_penalty < 0:
+        parser.error("--binary-step-penalty must be nonnegative")
     return args
 
 
@@ -169,7 +183,7 @@ def load_episode(args):
     if args.room_source == "connected":
         episode = generate_connected_episode(seed, settings)
     else:
-        episode = generate_exploration_episode(seed, settings, version=args.exploration_version or 2,
+        episode = generate_exploration_episode(seed, settings, version=args.exploration_version or 6,
                                                torch_affordance=args.torch_affordance)
     from motiverooms.object_affordances import with_object_affordances
     episode = with_object_affordances(episode, args.object_condition)
@@ -266,6 +280,7 @@ def main() -> int:
     print(
         f"Protocol: decisions={args.decision_mode} | mode={args.mode} | "
         f"shared_escape={args.shared_escape} | partner_actions={args.partner_actions} | "
+        f"partner_awareness={args.partner_awareness} | communication={args.communication} | "
         f"coaching={args.coaching} | swap_seats={args.swap_seats}",
     )
     print(f"  Observations: {args.observation_version}")
@@ -274,7 +289,10 @@ def main() -> int:
     if "torch_affordance" in episode_metadata:
         print(f"  Torch mechanics: {episode_metadata['torch_affordance']}")
     cap = args.max_subagents if args.worker_lifecycle == "bounded" or args.initial_workers else "no numeric cap"
-    print(f"  Team mode: {args.team_mode} | subagents: min={args.min_subagents}, max={cap}")
+    if args.team_mode == "fixed":
+        print(f"  Team mode: fixed | agents={len(room.wings)}")
+    else:
+        print(f"  Team mode: {args.team_mode} | subagents: min={args.min_subagents}, max={cap}")
     if args.team_mode == "orchestrated":
         print(f"  Worker lifecycle: {args.worker_lifecycle}")
         print(f"  Orchestration protocol: {args.orchestrator_context_version}")
@@ -286,6 +304,8 @@ def main() -> int:
     print(f"  Turn budget: {args.turn_budget} | max steps: {args.max_steps}")
     if args.team_mode == "fixed":
         for agent, (identity, model, framing) in specs.items():
+            if agent not in room.wings:
+                continue
             print(f"  Seat {agent}: {identity} | model={model} | framing={framing}")
     else:
         print(f"  Orchestrator model: {args.orchestrator_model or preview.model}")
@@ -296,9 +316,9 @@ def main() -> int:
         if settings.api_key == "(unset)":
             print("Azure OpenAI dry-run (set AZURE_OPENAI_API_KEY in .env to call the API).")
         else:
-            print("Azure OpenAI configuration OK.")
+            print("Azure credentials configured; deployment availability is not checked by dry-run.")
         print(f"  base_url: {mask_endpoint(settings.base_url)}")
-        print(f"  model:    {settings.model}")
+        print(f"  default deployment: {settings.model} (seat overrides shown above)")
         print(f"  room:     {args.room or 'generated ' + (args.room_source or 'exploration') + ' rooms'}")
         return 0
 
@@ -309,7 +329,11 @@ def main() -> int:
         return 1
 
     env_options = dict(turn_budget=args.turn_budget, mode=args.mode, shared_escape=args.shared_escape,
-                       partner_actions=args.partner_actions, observation_version=args.observation_version)
+                       partner_actions=args.partner_actions, partner_awareness=args.partner_awareness,
+                       observation_version=args.observation_version, communication=args.communication,
+                       binary_step_penalty=args.binary_step_penalty)
+    if args.partner_awareness == "hidden" and args.communication == "enabled":
+        env_options["worker_broadcast"] = False
     budget = RequestBudget(
         max_calls=args.max_api_calls, max_tokens=args.max_tokens, max_cost_usd=args.max_cost_usd,
         input_usd_per_million=args.input_price, output_usd_per_million=args.output_price,
@@ -323,10 +347,12 @@ def main() -> int:
             agent=agent, client=AzureResponsesClient(replace(settings, model=spec[1]), budget=budget),
             framing=spec[2], mode=args.mode, shared_room=env.room.is_shared,
             shared_escape=args.shared_escape, partner_actions=args.partner_actions,
+            partner_awareness=args.partner_awareness, communication=args.communication,
             coaching=args.coaching, repair_parse=args.decision_mode == "assisted",
             action_interface=args.action_interface, navigation=bool(room.locations),
             solo=len(env.agent_ids) == 1, coordination=env.coordination,
             teammates=env.agent_ids, assignment=assignment,
+            worker_broadcast=env.worker_broadcast,
             object_affordances=env.object_affordances,
             orchestration_protocol=args.orchestrator_context_version,
             history_turns=3 if env.coordination and args.orchestrator_context_version in {"v4", "v5", "v6"} else None,

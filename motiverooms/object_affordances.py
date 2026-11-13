@@ -23,6 +23,10 @@ def with_object_affordances(episode: ConnectedEpisode, condition: str = "baselin
     start = next(iter(room.start_locations.values()), None)
     paper_ids = {"shipping_receipt", "calendar_annotation"}
     nodes = [replace(n, writing_capacity=240) if n.id in paper_ids else n for n in room.nodes]
+    has_native_writing = (
+        any(item.writing_tool for item in room.items.values())
+        and any(node.writing_capacity and not node.is_writing_puzzle for node in nodes)
+    )
     if condition == "writing_dials":
         candidates = [n for n in nodes if n.kind == "container" and n.requires and n.requires.code]
         if not candidates:
@@ -34,8 +38,18 @@ def with_object_affordances(episode: ConnectedEpisode, condition: str = "baselin
                          desc=n.desc.replace("numeric keypad", "character wheel lock")) if n.id == target.id else n
                  for n in nodes]
         metadata["adjustable_lock"] = target.id
-    nodes += [Node("writing_tray", "shared", "spot", "A shallow tray.", items=("pen",), location=start),
-              Node("notepad", "shared", "scenery", "A notepad with blank pages.",
-                   location=start, writing_capacity=240)]
-    items = dict(room.items, pen=Item("pen", "ink pen", writing_tool=True))
-    return ConnectedEpisode(replace(room, nodes=tuple(nodes), items=items), metadata)
+    items = dict(room.items)
+    if not has_native_writing:
+        nodes += [Node("writing_tray", "shared", "spot", "A shallow tray.", items=("pen",), location=start),
+                  Node("notepad", "shared", "scenery", "A notepad with blank pages.",
+                       location=start, writing_capacity=240)]
+        items["pen"] = Item("pen", "ink pen", writing_tool=True)
+    result = ConnectedEpisode(replace(room, nodes=tuple(nodes), items=items), metadata)
+    if "solvability_certificate" in metadata:
+        if metadata.get("generator_version") in {5, 6}:
+            from motiverooms.intertwined_exploration import verify_intertwined_episode
+            metadata["solvability_certificate"] = verify_intertwined_episode(result)
+        else:
+            from motiverooms.quality_exploration import verify_quality_episode
+            metadata["solvability_certificate"] = verify_quality_episode(result)
+    return result

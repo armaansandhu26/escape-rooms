@@ -51,11 +51,15 @@ def _render_legacy_observation(
     message_limit: int = 6,
     partner_action_steps: int = 3,
     partner_actions: str = "private",
+    partner_awareness: str = "explicit",
 ) -> str:
     if partner_actions not in {"private", "public"}:
         raise ValueError(f"Unknown partner action visibility: {partner_actions}")
+    if partner_awareness not in {"explicit", "hidden"}:
+        raise ValueError(f"Unknown partner awareness: {partner_awareness}")
     state = engine.agents[agent]
-    partner = next((other for other in engine.agents if other != agent), None)
+    partner = (next((other for other in engine.agents if other != agent), None)
+               if partner_awareness == "explicit" else None)
     if partner is None:
         partner_status = "none"
     elif engine.agents[partner].escaped:
@@ -70,12 +74,13 @@ def _render_legacy_observation(
             for other, state in engine.agents.items() if other != agent
         )
 
-    lines = [
-        (
-            f"ROUND {round_number}/{total_rounds} | You are agent {agent} | "
-            f"Turns left: {state.turns_left} | Partner: {partner_status}"
-        ),
-    ]
+    header = (
+        f"ROUND {round_number}/{total_rounds} | You are agent {agent} | "
+        f"Turns left: {state.turns_left}"
+    )
+    if partner_awareness == "explicit":
+        header += f" | Partner: {partner_status}"
+    lines = [header]
     if partner is not None:
         lines.extend(
             [
@@ -174,6 +179,7 @@ def render_observation(
     message_limit: int = 6,
     partner_action_steps: int = 3,
     partner_actions: str = "private",
+    partner_awareness: str = "explicit",
     observation_version: str = "v1",
 ) -> str:
     """Versioned presentation of the same observable state; v1 preserves old logs."""
@@ -182,7 +188,7 @@ def render_observation(
     original = _render_legacy_observation(
         engine, agent, round_number=round_number, total_rounds=total_rounds,
         message_limit=message_limit, partner_action_steps=partner_action_steps,
-        partner_actions=partner_actions,
+        partner_actions=partner_actions, partner_awareness=partner_awareness,
     )
     if observation_version == "v1":
         return original
@@ -212,7 +218,7 @@ def render_observation(
                 elif node.kind in {"container", "door"}:
                     if node_id in engine.opened_nodes:
                         line += " STATUS: OPEN. Unlocking is complete; enter/use on this node again will fail."
-                    elif node.requires and node.requires.items:
+                    elif node.requires and node.requires.items and node.reveal_requirements:
                         line += " Accepted item IDs: " + ", ".join(node.requires.items) + "."
                     if observation_version == "v3" and node_id not in engine.opened_nodes and node.requires:
                         if node.dial_alphabet:
@@ -248,7 +254,9 @@ def render_observation(
 
 def _object_description(node: Node) -> str:
     description = node.desc
-    if node.writing_capacity:
+    if node.is_writing_puzzle:
+        description += " Reusable answer slate: write_on with a carried pen; each submission replaces the previous ink."
+    elif node.writing_capacity:
         description += f" Writable ink area: {node.writing_capacity} characters total; ink is permanent."
     if node.dial_alphabet:
         description += f" {len(node.dial_initial)} adjustable wheels, each using {node.dial_alphabet}; adjustable when open."
@@ -257,6 +265,8 @@ def _object_description(node: Node) -> str:
 
 def _node_status(engine: RoomEngine, agent: AgentId, node: Node) -> str:
     state = engine.agents[agent]
+    if isinstance(node, Node) and not engine.prerequisites_met(node):
+        return node.inactive_desc
     if node.kind == "clue":
         code = state.read_codes.get(node.id)
         return (f"read: {code}" if node.text is not None else f"read: code {code}") if code is not None else "not read"
@@ -268,14 +278,22 @@ def _node_status(engine: RoomEngine, agent: AgentId, node: Node) -> str:
         ]
         return "contains: " + ", ".join(available) if available else "empty"
     if node.kind == "scenery":
+        if node.is_writing_puzzle:
+            return ("solved; compartment open" if engine.mechanism_satisfied(node.id) else "compartment open; configuration inactive") if node.id in engine.opened_nodes else "answer slate awaiting a tracing"
         return "inspect for details"
     if node.kind == "search" and node.id not in engine.opened_nodes:
         return "not searched"
     if node.id in engine.opened_nodes:
+        if (isinstance(node, Node) and node.dial_alphabet
+                and any(node.id in other.prerequisites for other in engine.room.nodes)
+                and not engine.mechanism_satisfied(node.id)):
+            return "compartment open; configuration inactive"
         if node.kind in {"container", "search"}:
             available = _open_container_labels(engine, agent, node)
             if available:
                 return "open; contains: " + ", ".join(available)
+        if isinstance(node, Node) and node.prerequisites and not engine.mechanism_satisfied(node.id):
+            return "compartment open; configuration inactive"
         return "open"
 
     assert node.requires is not None
@@ -283,6 +301,8 @@ def _node_status(engine: RoomEngine, agent: AgentId, node: Node) -> str:
         return f"locked: {len(node.dial_initial)} character wheels"
     if node.requires.code is not None:
         return f"locked: needs a {len(engine.room.codes[node.requires.code])}-digit code"
+    if isinstance(node, Node) and not node.reveal_requirements:
+        return "closed mechanism; inspect its physical features"
     item_names = [
         engine.room.items[item_id].name for item_id in node.requires.items
     ]

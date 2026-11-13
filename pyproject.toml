@@ -19,6 +19,16 @@ dev = [
 azure = [
     "openai>=1.106",
 ]
+train = [
+    "torch",
+    "transformers>=5.22",
+    "peft>=0.21",
+    "accelerate",
+    "PyYAML>=6.0",
+]
+quantization = [
+    "bitsandbytes",
+]
 
 [tool.setuptools.packages.find]
 include = ["motiverooms*"]

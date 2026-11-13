@@ -17,7 +17,7 @@ from scripts.rollout_llm import load_episode, parse_args
 @pytest.mark.parametrize("count", [1, 2, 3, 4, 8, 20])
 def test_varied_maps_have_executable_solutions_across_sizes_and_seeds(count):
     for seed in range(12):
-        case = generate_exploration_episode(seed, ConnectedRoomsConfig(count))
+        case = generate_exploration_episode(seed, ConnectedRoomsConfig(count), version=2)
         room = case.room
         assert case.metadata["generator_version"] == 2
         assert Room.from_dict(room.to_dict()) == room
@@ -42,9 +42,9 @@ def test_varied_maps_have_executable_solutions_across_sizes_and_seeds(count):
 
 def test_variation_changes_item_sources_code_targets_and_all_room_placements():
     before = random.getstate()
-    cases = [generate_exploration_episode(seed, ConnectedRoomsConfig(4)) for seed in range(30)]
+    cases = [generate_exploration_episode(seed, ConnectedRoomsConfig(4), version=2) for seed in range(30)]
     assert random.getstate() == before
-    assert generate_exploration_episode(42) == generate_exploration_episode(42)
+    assert generate_exploration_episode(42, version=2) == generate_exploration_episode(42, version=2)
     for item in ("desk_key", "brass_token"):
         assert len({c.metadata["item_sources"][item] for c in cases}) > 1
     assert {c.metadata["code_targets"]["shipping_receipt"] for c in cases} == {"supply_locker", "document_safe"}
@@ -56,7 +56,7 @@ def test_variation_changes_item_sources_code_targets_and_all_room_placements():
 
 def test_searches_hide_items_and_code_reading_stays_private():
     # One room isolates discovery/permissions from navigation.
-    case = generate_exploration_episode(42, ConnectedRoomsConfig(1))
+    case = generate_exploration_episode(42, ConnectedRoomsConfig(1), version=2)
     room = case.room
     env = MotiveRoomsEnv(room, turn_budget=30)
     source = case.metadata["item_sources"]["desk_key"]
@@ -78,10 +78,10 @@ def test_searches_hide_items_and_code_reading_stays_private():
     assert env.engine.step("A", f"enter({room.codes[clue.code]}, {target})").result != "wrong"
 
 
-def test_default_rollout_uses_varied_exploration_and_preserves_explicit_sources():
+def test_default_rollout_uses_reasoning_exploration_and_preserves_explicit_sources():
     room, meta = load_episode(parse_args(["--num-rooms", "4", "--seed", "42"]))
-    assert meta["generator_version"] == 2 and meta["generator"] == "exploration_rooms"
-    assert len(room.locations) == 4 and room.node("painting")
+    assert meta["generator_version"] == 6 and meta["generator"] == "exploration_rooms"
+    assert len(room.locations) == 4 and meta["solvability_certificate"]["status"] == "passed"
     _, classic = load_episode(parse_args(["--seed", "42", "--exploration-version", "1"]))
     assert classic["generator_version"] == 1
     _, connected = load_episode(parse_args(["--seed", "42", "--room-source", "connected"]))
@@ -92,7 +92,7 @@ def test_default_rollout_uses_varied_exploration_and_preserves_explicit_sources(
         parse_args(["--room-source", "connected", "--exploration-version", "2"])
 
 
-@pytest.mark.parametrize("version", [0, 3, True, "2"])
+@pytest.mark.parametrize("version", [0, 7, True, "2"])
 def test_unknown_generator_versions_are_rejected(version):
     with pytest.raises(ValueError, match="version"):
         generate_exploration_episode(42, version=version)

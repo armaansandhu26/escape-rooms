@@ -171,7 +171,8 @@ class WebGame:
                     "id": item_id,
                     "name": self.room.items[item_id].name,
                 }
-                for item_id in node.requires.items
+                for item_id in (node.requires.items if node.reveal_requirements
+                                else sorted(state.bag) if node.requires.items else ())
                 if item_id in state.bag
             ]
         return payload
@@ -222,6 +223,8 @@ class WebGame:
 
     def _node_status(self, agent: AgentId, node: Node) -> str:
         state = self.engine.agents[agent]
+        if not self.engine.prerequisites_met(node):
+            return node.inactive_desc
         if node.kind == "clue":
             code = state.read_codes.get(node.id)
             return f"Code {code}" if code is not None else "Unread clue"
@@ -233,12 +236,20 @@ class WebGame:
             ]
             return ", ".join(available) if available else "Empty"
         if node.id in self.engine.opened_nodes:
+            if ((node.is_writing_puzzle or node.dial_alphabet)
+                    and any(node.id in other.prerequisites for other in self.room.nodes)
+                    and not self.engine.mechanism_satisfied(node.id)):
+                return "Compartment open; configuration inactive"
             if node.kind == "container":
                 inside = self._available_items_payload(agent, node)
                 if inside:
                     names = ", ".join(item["name"] for item in inside)
                     return f"Open · inside: {names}"
             return "Open"
+        if node.kind == "scenery":
+            return "Answer slate" if node.is_writing_puzzle else "Inspect for details"
+        if node.kind == "search":
+            return "Not searched"
         assert node.requires is not None
         return (
             "Needs a 4-digit code"

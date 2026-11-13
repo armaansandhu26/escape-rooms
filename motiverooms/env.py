@@ -7,7 +7,7 @@ from pathlib import Path
 
 from motiverooms.engine import ActionOutcome, RoomEngine, SharedEscapeMode
 from motiverooms.render import render_observation
-from motiverooms.rewards import MODES, terminal_rewards
+from motiverooms.rewards import DEFAULT_BINARY_STEP_PENALTY, MODES, terminal_rewards
 from motiverooms.schema import AgentId, Room, load_room
 
 
@@ -21,8 +21,10 @@ class MotiveRoomsEnv:
     round_number: int = 1
     total_rounds: int = 1
     mode: str = "collaborative"
+    binary_step_penalty: float = DEFAULT_BINARY_STEP_PENALTY
     shared_escape: SharedEscapeMode = "together"
     partner_actions: str = "private"
+    partner_awareness: str = "explicit"
     observation_version: str = "v3"
     communication: str = "enabled"
     coordination: bool = False
@@ -42,6 +44,12 @@ class MotiveRoomsEnv:
             raise ValueError(f"Unknown shared escape rule: {self.shared_escape}")
         if self.partner_actions not in {"private", "public"}:
             raise ValueError(f"Unknown partner action visibility: {self.partner_actions}")
+        if self.partner_awareness not in {"explicit", "hidden"}:
+            raise ValueError(f"Unknown partner awareness: {self.partner_awareness}")
+        if self.partner_awareness == "hidden" and self.partner_actions != "private":
+            raise ValueError("Hidden partner awareness requires private partner actions")
+        if self.partner_awareness == "hidden" and self.communication == "enabled" and self.worker_broadcast:
+            raise ValueError("Hidden partner awareness with communication requires worker_broadcast=False")
         if self.communication not in {"enabled", "disabled"}:
             raise ValueError(f"Unknown communication mode: {self.communication}")
         if self.communication == "disabled" and self.partner_actions != "private":
@@ -53,6 +61,8 @@ class MotiveRoomsEnv:
             raise ValueError("Collaboration requires coordination, enabled communication, no broadcast and private actions")
         if self.observation_version not in {"v1", "v2", "v3"}:
             raise ValueError(f"Unknown observation version: {self.observation_version}")
+        if type(self.binary_step_penalty) not in {int, float} or self.binary_step_penalty < 0:
+            raise ValueError("binary_step_penalty must be a nonnegative number")
         self.reset()
 
     def reset(self) -> dict[AgentId, str]:
@@ -108,14 +118,18 @@ class MotiveRoomsEnv:
             round_number=self.round_number,
             total_rounds=self.total_rounds,
             partner_actions=self.partner_actions,
+            partner_awareness=self.partner_awareness,
             observation_version=self.observation_version,
         )
         if self.communication == "disabled":
-            observation = observation.replace(
-                "Clue readings and partner actions are private; messages and shared notes can convey codes.",
-                "Clue readings and partner actions are private. Communication and item transfers are disabled.",
-            )
-            observation += "\nCommunication is disabled: say, write_note, read_notes and give are unavailable."
+            if self.partner_awareness == "hidden":
+                observation += "\nOnly physical room interactions are available."
+            else:
+                observation = observation.replace(
+                    "Clue readings and partner actions are private; messages and shared notes can convey codes.",
+                    "Clue readings and partner actions are private. Communication and item transfers are disabled.",
+                )
+                observation += "\nCommunication is disabled: say, write_note, read_notes and give are unavailable."
         if self.collaboration:
             observation += "\nContact only /root with send_message; collaboration calls do not spend room turns."
         elif not self.worker_broadcast:
@@ -140,4 +154,9 @@ class MotiveRoomsEnv:
         """Terminal scores only; framing never changes this transform."""
         if not self.round_over:
             raise ValueError("Rewards are available only at round end")
-        return terminal_rewards(self.engine, self.mode)
+        return terminal_rewards(
+            self.engine,
+            self.mode,
+            turn_budget=self.turn_budget,
+            step_penalty=self.binary_step_penalty,
+        )

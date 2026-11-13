@@ -15,6 +15,7 @@ from uuid import uuid4
 
 from motiverooms.actions import ActionParseError, parse_action
 from motiverooms.env import MotiveRoomsEnv
+from motiverooms.joint_step import TAKE_CONFLICT_MESSAGE
 from motiverooms.schema import Room
 from motiverooms.telemetry import BudgetExceeded
 
@@ -194,7 +195,7 @@ def compute_metrics(events):
             stats["actions"] += 1
             stats["invalid_actions"] += int(not outcome["valid"])
             stats["wrong_attempts"] += int(outcome["result"] == "wrong")
-            stats["conflicts"] += int(outcome["result"] == "Someone else took it this step.")
+            stats["conflicts"] += int(outcome["result"] == TAKE_CONFLICT_MESSAGE)
             failed = not outcome["valid"] or outcome["result"] == "wrong"
             previous, length = failure_streaks[agent]
             current = step["actions"][agent]

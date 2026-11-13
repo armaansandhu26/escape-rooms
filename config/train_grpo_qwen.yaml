@@ -1,0 +1,36 @@
+model_id: Qwen/Qwen3.5-9B
+mode: binary
+binary_step_penalty: 0.002
+partner_awareness: hidden
+worker_lifecycle: fixed_initial
+initial_workers: 2
+min_subagents: 2
+max_subagents: 2
+communication: enabled
+worker_broadcast: false
+shared_escape: together
+observation_version: v3
+room_source: exploration
+exploration_version: 6
+num_rooms: 3
+turn_budget: null
+max_steps: null
+group_size: 4
+learning_rate: 1.0e-5
+kl_coef: 0.04
+clip_eps: 0.2
+max_grad_norm: 1.0
+lora_rank: 16
+lora_alpha: 32
+lora_dropout: 0.0
+load_in_4bit: false
+max_new_tokens: 256
+temperature: 0.8
+seeds: [42, 57, 91]
+seed_strategy: fresh
+train_seed_start: 1000000
+eval_seeds: [1042, 1057, 1091, 1103, 1117, 1129, 1151, 1163, 1181, 1193, 1201, 1213, 1231, 1249, 1277, 1291]
+eval_interval: 5
+sampling_seed: 42
+steps: 20
+output: runs/grpo_qwen

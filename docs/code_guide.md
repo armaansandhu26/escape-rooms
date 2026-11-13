@@ -23,7 +23,10 @@ Start with `scripts/rollout_llm.py` for a single research run or
    hidden room facts. The engine checks visibility and physical feasibility.
 5. `experiment.py` collects choices from the same pre-step state, commits one
    joint step, delivers private results and logs the transition. `engine.py`
-   applies mechanics; `rewards.py` computes rewards. Replay needs no provider.
+   applies mechanics; `rewards.py` computes rewards, including binary 1/0 team
+   success. Replay needs no provider.
+6. Optional GRPO training lives in `motiverooms/rl/` and `scripts/train_grpo.py`.
+   It does not import torch unless you load Qwen. See [GRPO training](marl_grpo.md).
 
 ## Configure rooms and randomness
 

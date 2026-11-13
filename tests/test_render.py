@@ -28,3 +28,20 @@ def test_system_prompt_explains_incentive() -> None:
 
     assert "points minus theirs" in prompt
     assert "exactly one action" in prompt
+
+
+def test_hidden_partner_observation_omits_roster_and_messages() -> None:
+    engine = RoomEngine(
+        load_room(Path("rooms/examples/office_storage.yaml")),
+        turn_budget=12,
+        communication="disabled",
+    )
+
+    observation = render_observation(
+        engine, "A", partner_actions="private", partner_awareness="hidden",
+    )
+
+    assert "You are agent A" in observation
+    assert "Partner:" not in observation
+    assert "partner" not in observation.lower()
+    assert "MESSAGES" not in observation

@@ -52,7 +52,7 @@ def load_cases(config, suite):
             raise ValueError("torch_dependency requires num_rooms: 1 and team_mode: fixed")
         cases = [generate_torch_episode(seed) for seed in seeds]
     elif source == "exploration":
-        cases = [generate_exploration_episode(seed, settings, version=config.get("exploration_version", 2),
+        cases = [generate_exploration_episode(seed, settings, version=config.get("exploration_version", 6),
                                              torch_affordance=config.get("torch_affordance"))
                  for seed in seeds]
     else:
@@ -112,8 +112,11 @@ def make_plan(config, cases, offline=False):
     if not versions or set(versions) - {"v1", "v2", "v3"}:
         raise ValueError("Observation versions must be v1, v2 or v3")
     modes = config.get("modes", [config.get("mode", "mixed")])
-    if not modes or set(modes) - {"mixed", "collaborative", "competitive"}:
+    if not modes or set(modes) - {"mixed", "collaborative", "competitive", "binary"}:
         raise ValueError("Unknown reward modes")
+    partner_awareness = config.get("partner_awareness", "explicit")
+    if partner_awareness not in {"explicit", "hidden"}:
+        raise ValueError("Unknown partner awareness")
     conditions = ["reference"] if offline else config["conditions"]
     communication_modes = config.get("communication_modes", ["enabled"])
     if (not communication_modes or len(set(communication_modes)) != len(communication_modes)
@@ -147,6 +150,7 @@ def make_plan(config, cases, offline=False):
                                                         action_interface=action_interface, team_mode=roster_mode,
                                                         communication=communication,
                                                         worker_broadcast=config.get("worker_broadcast", True),
+                                                        partner_awareness=partner_awareness,
                                                         worker_progress_memory=config.get("worker_progress_memory", False),
                                                         communication_instruction=instruction), condition, seat, repeat))
     return plan
@@ -178,11 +182,16 @@ def execute_plan(config, plan, output, *, offline=False, client_factory=AzureRes
     records = []
     for index, (source_room, meta, condition, seat, repeat) in enumerate(plan):
         room = solo_projection(source_room, seat) if condition == "solo" else source_room
+        awareness = meta.get("partner_awareness", "explicit")
+        communication = meta.get("communication", "enabled")
+        worker_broadcast = meta.get("worker_broadcast", True)
+        if awareness == "hidden" and communication == "enabled":
+            worker_broadcast = False
         env = MotiveRoomsEnv(room, turn_budget=config.get("turn_budget", meta["recommended_turn_budget"]),
                             mode=meta.get("mode", config.get("mode", "mixed")), partner_actions="private", shared_escape="together",
                             observation_version=meta.get("observation_version", "v3"),
-                            communication=meta.get("communication", "enabled"),
-                            worker_broadcast=meta.get("worker_broadcast", True))
+                            communication=communication, partner_awareness=awareness,
+                            worker_broadcast=worker_broadcast)
         def worker_factory(agent, worker_env, assignment=""):
             if offline:
                 reference_meta = reference_for_team(meta, worker_env.agent_ids) if worker_env.coordination and room.is_shared else meta
@@ -195,6 +204,7 @@ def execute_plan(config, plan, output, *, offline=False, client_factory=AzureRes
                     agent, client, framing=config.get("framing") or worker_env.mode,
                     mode=worker_env.mode, shared_room=room.is_shared, shared_escape=worker_env.shared_escape,
                     communication=worker_env.communication,
+                    partner_awareness=worker_env.partner_awareness,
                     communication_instruction=meta.get("communication_instruction", "original"),
                     action_interface=meta.get("action_interface", config.get("action_interface", "tools")),
                     solo=len(worker_env.agent_ids) == 1, navigation=bool(room.locations),
@@ -312,7 +322,7 @@ def execute_plan(config, plan, output, *, offline=False, client_factory=AzureRes
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, default=ROOT / "config/eval_exploration_varied_collaboration_v6.yaml")
+    parser.add_argument("--config", type=Path, default=ROOT / "config/eval_exploration_intertwined_v6.yaml")
     parser.add_argument("--suite", type=Path, default=ROOT / "rooms/diagnostics/manifest.json")
     parser.add_argument("--split", choices=("development", "heldout", "all"))
     parser.add_argument("--output", type=Path)

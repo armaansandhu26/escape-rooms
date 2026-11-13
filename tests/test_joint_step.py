@@ -1,4 +1,5 @@
 from motiverooms.engine import RoomEngine
+from motiverooms.joint_step import TAKE_CONFLICT_MESSAGE
 from motiverooms.schema import load_room
 
 SHARED = "rooms/examples/shared_mat.yaml"
@@ -60,6 +61,6 @@ def test_take_conflict_only_one_agent_gets_item() -> None:
     )
     assert outcomes["A"].valid
     assert not outcomes["B"].valid
-    assert outcomes["B"].result == "Someone else took it this step."
+    assert outcomes["B"].result == TAKE_CONFLICT_MESSAGE
     assert "brass_key" in engine.agents["A"].bag
     assert "brass_key" not in engine.agents["B"].bag

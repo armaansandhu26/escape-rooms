@@ -1,0 +1,366 @@
+"""Episode-level GRPO trainer for orchestrated MotiveRooms teams."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+import math
+
+from motiverooms.exploration_generator import generate_exploration_episode
+from motiverooms.llm_policy import LLMAgentPolicy
+from motiverooms.orchestration import OrchestratorLimits, run_orchestrated_episode
+from motiverooms.rewards import DEFAULT_BINARY_STEP_PENALTY, binary_episode_reward, exit_opened
+from motiverooms.rl.algorithm import group_advantages, token_grpo_loss
+from motiverooms.rl.client import LanguageModel, RoleClient
+from motiverooms.rl.traces import EpisodeRollout, GenerationTrace
+from motiverooms.schema import load_room
+
+
+@dataclass
+class GRPOConfig:
+    model_id: str = "Qwen/Qwen3.5-9B"
+    mode: str = "binary"
+    partner_awareness: str = "hidden"
+    shared_escape: str = "together"
+    communication: str = "enabled"
+    worker_broadcast: bool = False
+    observation_version: str = "v3"
+    room_source: str = "exploration"
+    exploration_version: int = 6
+    num_rooms: int = 3
+    turn_budget: int | None = None
+    max_steps: int | None = None
+    min_subagents: int = 2
+    max_subagents: int = 2
+    worker_lifecycle: str = "fixed_initial"
+    initial_workers: int | None = 2
+    group_size: int = 4
+    learning_rate: float = 1e-5
+    kl_coef: float = 0.04
+    clip_eps: float = 0.2
+    max_grad_norm: float = 1.0
+    max_new_tokens: int = 256
+    temperature: float = 0.8
+    lora_rank: int = 16
+    lora_alpha: int = 32
+    lora_dropout: float = 0.0
+    load_in_4bit: bool = False
+    seeds: tuple[int, ...] = (42, 57, 91)
+    seed_strategy: str = "cycle"
+    train_seed_start: int = 1000000
+    eval_seeds: tuple[int, ...] = (1042, 1057, 1091)
+    eval_interval: int = 0
+    sampling_seed: int = 42
+    steps: int = 20
+    output: str = "runs/grpo_qwen"
+    room: str | None = None
+    binary_step_penalty: float = DEFAULT_BINARY_STEP_PENALTY
+
+    def validate(self) -> None:
+        """Check run settings before any model weights are downloaded."""
+        for name in ("steps", "num_rooms", "max_new_tokens", "lora_rank", "lora_alpha"):
+            value = getattr(self, name)
+            if type(value) is not int or value < 1:
+                raise ValueError(f"{name} must be a positive integer")
+        if type(self.group_size) is not int or self.group_size < 2:
+            raise ValueError("group_size must be an integer >= 2")
+        for name in ("max_steps", "turn_budget"):
+            value = getattr(self, name)
+            if value is not None and (type(value) is not int or value < 1):
+                raise ValueError(f"{name} must be a positive integer or null")
+        for name in ("learning_rate", "temperature", "max_grad_norm"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+                raise ValueError(f"{name} must be finite and positive")
+        for name in ("kl_coef", "binary_step_penalty"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+                raise ValueError(f"{name} must be finite and nonnegative")
+        if not isinstance(self.clip_eps, (int, float)) or isinstance(self.clip_eps, bool) or not 0 <= self.clip_eps < 1:
+            raise ValueError("clip_eps must be in [0, 1)")
+        if self.lora_dropout != 0:
+            raise ValueError("lora_dropout must be zero for consistent policy scoring")
+        for name in ("load_in_4bit", "worker_broadcast"):
+            if type(getattr(self, name)) is not bool:
+                raise ValueError(f"{name} must be a boolean")
+        if self.mode != "binary" or self.room_source != "exploration":
+            raise ValueError("This trainer supports mode=binary and room_source=exploration")
+        if type(self.exploration_version) is not int or self.exploration_version not in (1, 2, 3, 4, 5, 6):
+            raise ValueError("exploration_version must be one of 1, 2, 3, 4, 5, 6")
+        OrchestratorLimits(min_subagents=self.min_subagents, max_subagents=self.max_subagents)
+        if self.worker_lifecycle not in {"bounded", "fixed_initial", "dynamic"}:
+            raise ValueError("Unknown worker_lifecycle")
+        if self.initial_workers is not None:
+            if self.worker_lifecycle != "fixed_initial":
+                raise ValueError("initial_workers requires worker_lifecycle=fixed_initial")
+            if type(self.initial_workers) is not int or not self.min_subagents <= self.initial_workers <= self.max_subagents:
+                raise ValueError("initial_workers must be between min_subagents and max_subagents")
+        for name, choices in (("partner_awareness", {"hidden", "explicit"}),
+                              ("shared_escape", {"together", "race"}),
+                              ("communication", {"enabled", "disabled"}),
+                              ("observation_version", {"v1", "v2", "v3"})):
+            if getattr(self, name) not in choices:
+                raise ValueError(f"{name} must be one of {sorted(choices)}")
+        if type(self.sampling_seed) is not int or not 0 <= self.sampling_seed < 2**63 - 1:
+            raise ValueError("sampling_seed must be a nonnegative integer below 2**63 - 1")
+        for name in ("seeds", "eval_seeds"):
+            values = getattr(self, name)
+            if not isinstance(values, (list, tuple)) or any(type(v) is not int for v in values):
+                raise ValueError(f"{name} must be a sequence of integers")
+        if not self.seeds:
+            raise ValueError("Training seeds must be nonempty")
+        if self.seed_strategy not in {"cycle", "fresh"}:
+            raise ValueError("seed_strategy must be cycle or fresh")
+        if type(self.train_seed_start) is not int or self.train_seed_start < 0:
+            raise ValueError("train_seed_start must be a nonnegative integer")
+        if self.room and self.seed_strategy == "fresh":
+            raise ValueError("Fresh seeds require generated rooms; unset room or use seed_strategy=cycle")
+        if type(self.eval_interval) is not int or self.eval_interval < 0:
+            raise ValueError("eval_interval must be nonnegative")
+        if self.eval_interval and (self.room or not self.eval_seeds or
+                                   (self.seed_strategy == "cycle" and set(self.seeds) & set(self.eval_seeds))):
+            raise ValueError("Held-out evaluation needs generated rooms and separate nonempty eval_seeds")
+        for name in ("model_id", "output"):
+            if not isinstance(getattr(self, name), str) or not getattr(self, name).strip():
+                raise ValueError(f"{name} must be a nonempty string")
+
+    def training_seed(self, step: int) -> int:
+        """Deterministic fresh seeds, excluding every reserved evaluation seed."""
+        if type(step) is not int or step < 0:
+            raise ValueError("step must be a nonnegative integer")
+        if self.seed_strategy == "cycle":
+            return self.seeds[step % len(self.seeds)]
+        seed = self.train_seed_start + step
+        for heldout in sorted(set(self.eval_seeds)):
+            if self.train_seed_start <= heldout <= seed:
+                seed += 1
+        return seed
+
+
+def load_train_config(path: str | Path) -> GRPOConfig:
+    import yaml
+    raw = yaml.safe_load(Path(path).read_text())
+    if not isinstance(raw, dict):
+        raise ValueError("Training config must be a YAML mapping")
+    known = {field.name for field in GRPOConfig.__dataclass_fields__.values()}
+    unknown = set(raw) - known
+    if unknown:
+        raise ValueError(f"Unknown training config keys: {', '.join(sorted(map(str, unknown)))}")
+    return GRPOConfig(**raw)
+
+
+def episode_success(result: dict) -> bool:
+    end = result.get("end") or {}
+    agents = (end.get("state") or {}).get("agents") or {}
+    if agents:
+        return any(state.get("escaped") for state in agents.values())
+    return any(value > 0.0 for value in (end.get("rewards") or {}).values())
+
+
+class GRPOTrainer:
+    """Shared-LoRA GRPO: one binary team reward applied to every generated turn."""
+
+    def __init__(self, backend: LanguageModel, config: GRPOConfig | None = None, optimizer=None):
+        self.backend = backend
+        self.config = config or GRPOConfig()
+        self.optimizer = optimizer
+        self.root_client = RoleClient(backend, "/root")
+        self._room_budgets = {}
+
+    def worker_client(self, agent: str) -> RoleClient:
+        return RoleClient(self.backend, agent)
+
+    def load_room(self, seed: int):
+        if self.config.room:
+            return load_room(self.config.room)
+        from motiverooms.connected_generator import ConnectedRoomsConfig
+        episode = generate_exploration_episode(
+            seed, ConnectedRoomsConfig(self.config.num_rooms),
+            version=self.config.exploration_version,
+        )
+        self._room_budgets[episode.room.id] = episode.metadata["recommended_turn_budget"]
+        return episode.room
+
+    def room_budget(self, room) -> int:
+        return self.config.turn_budget or self._room_budgets.get(room.id, 36)
+
+    def rollout(self, room, *, path=None) -> EpisodeRollout:
+        from motiverooms.collaboration_runner import CollaborationOrchestrator
+
+        reset = getattr(self.backend, "reset", None)
+        if callable(reset):
+            reset()
+        self.root_client.calls.clear()
+        self.root_client.traces.clear()
+        config = self.config
+        clients = {}
+
+        def worker_factory(agent, env, assignment=""):
+            client = self.worker_client(agent)
+            clients[agent] = client
+            return LLMAgentPolicy(
+                agent=agent, client=client, framing=config.mode, mode=config.mode,
+                shared_room=env.room.is_shared, shared_escape=config.shared_escape,
+                partner_actions="private", partner_awareness=config.partner_awareness,
+                communication=config.communication, worker_broadcast=config.worker_broadcast,
+                action_interface="tools", navigation=bool(room.locations),
+                coordination=True, teammates=env.agent_ids, assignment=assignment,
+                object_affordances=env.object_affordances, orchestration_protocol="v6",
+                history_turns=3, progress_memory=True,
+            )
+
+        controller = CollaborationOrchestrator(
+            self.root_client,
+            OrchestratorLimits(min_subagents=config.min_subagents, max_subagents=config.max_subagents),
+            worker_lifecycle=config.worker_lifecycle, initial_workers=config.initial_workers,
+        )
+        result = run_orchestrated_episode(
+            room, controller, worker_factory, path=path,
+            turn_budget=self.room_budget(room), max_steps=config.max_steps,
+            mode=config.mode, shared_escape=config.shared_escape,
+            partner_actions="private", partner_awareness=config.partner_awareness,
+            observation_version=config.observation_version,
+            communication=config.communication,
+            binary_step_penalty=config.binary_step_penalty,
+        )
+        traces = list(self.root_client.traces)
+        for client in clients.values():
+            traces.extend(client.traces)
+        self.root_client.traces.clear()
+        bound_env = getattr(controller, "env", None)
+        engine = getattr(bound_env, "engine", None)
+        success = exit_opened(engine) if engine is not None else episode_success(result)
+        if engine is not None and bound_env is not None and config.mode == "binary":
+            reward = binary_episode_reward(
+                engine,
+                turn_budget=bound_env.turn_budget,
+                step_penalty=config.binary_step_penalty,
+            )
+        else:
+            reward = 1.0 if success else 0.0
+        return EpisodeRollout(
+            traces=traces, reward=reward, success=success,
+            steps=(result.get("end") or {}).get("state", {}).get("env_step", 0),
+            reason=(result.get("end") or {}).get("reason", "unknown"),
+            metadata=dict(rewards=(result.get("end") or {}).get("rewards", {})),
+        )
+
+    def group_rollouts(self, room) -> list[EpisodeRollout]:
+        return [self.rollout(room) for _ in range(self.config.group_size)]
+
+    def evaluate(self) -> dict:
+        """Evaluate fresh episodes on separate puzzle seeds without an update."""
+        if self.config.room:
+            raise ValueError("Held-out seed evaluation requires generated rooms (room must be unset)")
+        if not self.config.eval_seeds or (self.config.seed_strategy == "cycle" and
+                                          set(self.config.eval_seeds) & set(self.config.seeds)):
+            raise ValueError("eval_seeds must be nonempty and disjoint from training seeds")
+        rollouts = [self.rollout(self.load_room(seed)) for seed in self.config.eval_seeds]
+        return dict(
+            seeds=list(self.config.eval_seeds),
+            mean_reward=sum(item.reward for item in rollouts) / len(rollouts),
+            success_rate=sum(item.success for item in rollouts) / len(rollouts),
+            reasons=[item.reason for item in rollouts],
+        )
+
+    def train_step(self, room) -> dict:
+        if self.config.group_size < 2:
+            raise ValueError("GRPO training requires group_size >= 2")
+        if not math.isfinite(self.config.max_grad_norm) or self.config.max_grad_norm <= 0:
+            raise ValueError("max_grad_norm must be finite and positive")
+        if not math.isfinite(self.config.kl_coef) or self.config.kl_coef < 0:
+            raise ValueError("kl_coef must be finite and nonnegative")
+        if not 0 <= self.config.clip_eps < 1:
+            raise ValueError("clip_eps must be in [0, 1)")
+        rollouts = self.group_rollouts(room)
+        if not rollouts:
+            raise ValueError("GRPO requires a nonempty rollout group")
+        if not all(math.isfinite(item.reward) for item in rollouts):
+            raise ValueError("Episode rewards must be finite")
+        advantages = group_advantages([item.reward for item in rollouts])
+        reward_mean = sum(item.reward for item in rollouts) / len(rollouts)
+        mean_loss = 0.0
+        did_backward = False
+        grad_norm = None
+        if self.optimizer is not None:
+            self.optimizer.zero_grad(set_to_none=True)
+        for rollout, advantage in zip(rollouts, advantages):
+            # Give each episode equal weight, then average its generated tokens.
+            # Backward immediately so only one completion's graph is live.
+            tokens = sum(len(trace.completion_token_ids) for trace in rollout.traces)
+            for trace in rollout.traces:
+                if not trace.completion_token_ids:
+                    continue
+                if advantage == 0 and self.config.kl_coef == 0:
+                    continue
+                weight = len(trace.completion_token_ids) / (max(tokens, 1) * len(rollouts))
+                piece = self._trace_loss(trace, advantage)
+                value = float(piece.detach().cpu()) if _is_tensor(piece) else float(piece)
+                if not math.isfinite(value):
+                    raise FloatingPointError("Nonfinite GRPO loss; optimizer step cancelled")
+                mean_loss += value * weight
+                if self.optimizer is not None and (advantage != 0 or self.config.kl_coef > 0):
+                    if not _is_tensor(piece) or not piece.requires_grad:
+                        raise RuntimeError("Training requires differentiable policy log-probabilities")
+                    (piece * weight).backward()
+                    did_backward = True
+                del piece
+        if did_backward:
+            import torch
+            parameters = [p for group in self.optimizer.param_groups for p in group["params"]
+                          if p.grad is not None]
+            grad_norm = float(torch.nn.utils.clip_grad_norm_(
+                parameters, self.config.max_grad_norm, error_if_nonfinite=True,
+            ))
+            self.optimizer.step()
+        return dict(
+            loss=mean_loss,
+            rewards=[item.reward for item in rollouts],
+            advantages=advantages,
+            success_rate=sum(item.success for item in rollouts) / len(rollouts),
+            traces=sum(len(item.traces) for item in rollouts),
+            reasons=[item.reason for item in rollouts],
+            optimizer_step=did_backward,
+            grad_norm=grad_norm,
+            reward_std=math.sqrt(sum((r.reward - reward_mean) ** 2
+                                     for r in rollouts) / len(rollouts)),
+            completion_tokens=sum(len(t.completion_token_ids) for r in rollouts for t in r.traces),
+        )
+
+    def _trace_loss(self, trace: GenerationTrace, advantage: float):
+        new = self.backend.completion_logprobs(trace, reference=False)
+        ref = (self.backend.completion_logprobs(trace, reference=True)
+               if self.config.kl_coef else trace.old_logprobs)
+        if _is_tensor(new):
+            import torch
+            old = torch.tensor(trace.old_logprobs, device=new.device, dtype=new.dtype)
+            if not _is_tensor(ref):
+                ref = torch.tensor(ref, device=new.device, dtype=new.dtype)
+            else:
+                ref = ref.detach()
+            return _torch_grpo_loss(new, old.detach(), ref, advantage,
+                                    clip_eps=self.config.clip_eps, kl_coef=self.config.kl_coef)
+        if _is_tensor(ref):
+            ref = ref.detach().cpu().tolist()
+        return token_grpo_loss(
+            new, trace.old_logprobs, ref, advantage,
+            clip_eps=self.config.clip_eps, kl_coef=self.config.kl_coef,
+        )
+
+
+def _is_tensor(value) -> bool:
+    return hasattr(value, "backward") and hasattr(value, "detach")
+
+
+def _torch_grpo_loss(new, old, ref, advantage, *, clip_eps, kl_coef):
+    import torch
+    if new.ndim != 1 or new.shape != old.shape or new.shape != ref.shape or new.numel() == 0:
+        raise ValueError("Expected matching nonempty token log-probability vectors")
+    ratio = torch.exp(new - old)
+    unclipped = ratio * advantage
+    clipped = torch.clamp(ratio, 1.0 - clip_eps, 1.0 + clip_eps) * advantage
+    policy = -torch.minimum(unclipped, clipped)
+    if kl_coef == 0:
+        return policy.mean()
+    kl = torch.exp(ref - new) - (ref - new) - 1.0
+    return (policy + kl_coef * kl).mean()

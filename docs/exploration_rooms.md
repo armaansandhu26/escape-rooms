@@ -1,5 +1,110 @@
 # Open-room exploration episodes
 
+The default is now [generator v5: intertwined mechanisms](intertwined_rooms.md), with portable components and live cross-room configurations. The versions below remain available for earlier experiments.
+
+## Reasoning environment (generator version 4, historical)
+
+The observatory theme ties together specimen racks, signal receivers, calibration
+plates and service equipment. At 16 rooms there are four sectors of four rooms.
+Every sector uses all four families, in a seed-dependent order:
+
+| Family | Agent reasoning | Interaction |
+| --- | --- | --- |
+| Ordering | Reconstruct a unique arrangement from precedence constraints, then read stamped digits in that order | Adjust specimen-rack wheels |
+| Substitution | Associate a recovered codebook with a signal strip | Use either magnetic wand to release a glass cover, then decode the receiver combination |
+| Spatial | Orient a grid and follow a stencil across it | Copy the resulting four digits onto a reusable slate with either pen |
+| Comparison | Apply two independent conditions to service records | Select the uniquely eligible cartridge's PIN |
+
+Each station has a badge matching its display and supporting record. The first
+supporting record is elsewhere in the sector when space permits. Later records
+are concealed inside earlier station outputs, forming an acyclic chain of four
+reasoning steps. Every output also includes a symbol tile. The four tiles combine
+with a frieze to open the sector certificate cabinet. Sector certificates and a
+final sequence produce the exit code: four digits for maps of up to 16 rooms.
+Sequences show only symbols, without spelling out their operation or destination.
+
+The four sector chains can be explored in parallel. Navigation uses local loops
+and a connecting corridor, so moving to a clue never requires first solving its
+own lock. Two reusable pens and two magnetic wands start in a visible tray;
+identical tools are interchangeable. No consumable resource or permanent wrong
+answer can make the generated dependency chain impossible. The pen slate uses
+`write_on(surface_id, pen_id, digits)` and replaces its previous submission. A
+correct tracing opens its result compartment; an incorrect tracing can be retried.
+The sector-order ledger is also writable with permanent ink, but writing on it
+is never required by the puzzle.
+
+### Generation and validation contract
+
+1. Sample authored clue grammars, values, badges and family ordering with a local seeded RNG.
+2. Construct evidence dependencies by placing each later record in the previous station.
+3. Derive each answer using a separate solver that receives only the printed task and evidence texts. Reject ambiguous arrangements or incomplete clues.
+4. Derive sector and final combinations from the printed sequences and result tiles.
+5. Build and execute a complete route through the actual engine, including movement, tool acquisition, writing and hidden-node discovery. Reject invalid steps, wrong answers or failure to escape.
+6. Attach a certificate with the room's SHA-256, verifier version, puzzle count and reference length. Object overlays are reverified after modification.
+
+`verify_quality_episode` rebuilds the witness from clues rather than trusting the
+saved action list. This is a constructive proof that an escape route exists for
+the generated state, not a claim that the route is optimal, that arbitrary moves
+cannot waste the turn budget, or that a language model will find the solution.
+Solvers cover the authored grammars; they are not general natural-language judges.
+The reference, accepted answers and certificate remain evaluator data.
+
+All sectors have the same family mix and dependency depth, but equal cognitive
+difficulty is an empirical question. Maps with fewer than four rooms share four
+stations across those rooms; additional sectors are added every four rooms. Thus
+size growth adds complete reasoning chains, not just corridors or extra digits.
+The current simulation is textual: spatial paths are encoded as oriented grids,
+and the optical slate is an escape-room prop rather than a freehand drawing model.
+
+```bash
+# Preview the default generator and its scaled turn budget.
+.venv/bin/python scripts/rollout_llm.py --exploration-version 4 --num-rooms 16 --seed 42 --dry-run
+
+# Run a seed matrix with automatic semantic and engine verification, no API calls.
+.venv/bin/python scripts/check_quality_generator.py --version 4 --sizes 1 4 8 16 --seeds 50
+
+# Run the default 16-room scripted evaluation, including ordinary replay logs.
+.venv/bin/python scripts/evaluate.py --config config/eval_exploration_reasoning_v4.yaml --offline --output runs/quality_v4_check
+```
+
+See [generator](../motiverooms/quality_exploration.py),
+[clue grammars and solvers](../motiverooms/puzzle_templates.py), and
+[default evaluation config](../config/eval_exploration_reasoning_v4.yaml).
+
+
+## Balanced environment (generator version 3, historical)
+
+Every physical room has one searchable key source, one tool drawer, one tool
+mechanism and one safe. Each module has three dependency gates and eight
+non-movement reference actions. Modules use carbon-copy tracing with a pen,
+a pen-tip release, a magnetic catch or a solvent reveal. Puzzle pens are usable
+with both `use(pen_id, mechanism_id)` and `write_on(surface_id, pen_id, text)`.
+A blank notebook is available at the start even in the baseline object condition.
+
+Recovered code cards and safes share emblems, without naming target IDs. With
+multiple rooms, the matching safe is always in a different room. Every safe
+contains a symbol and two digits. The frieze gives only the symbol sequence;
+it does not explain concatenation or identify the exit. The exit shows its
+number of digit positions. Leading zeros remain significant.
+
+Each additional room adds a complete module. At eight or more rooms the open
+ring gains cross-map corridors to keep navigation manageable. The seeded RNG
+varies fixtures, balanced mechanism assignments, symbol assignments, code
+values, safe offsets, frieze location and sequence. These are composed authored
+templates, not generated natural-language riddles. Structural equality does
+not guarantee equal cognitive difficulty or agent success rates.
+
+```bash
+.venv/bin/python scripts/rollout_llm.py --exploration-version 3 --num-rooms 16 --seed 42 --dry-run
+.venv/bin/python scripts/evaluate.py --config config/eval_exploration_balanced_v3.yaml --num-rooms 16 --offline
+```
+
+The evaluator receives per-module difficulty metadata and an executable
+reference; agents receive ordinary observations. Tests execute reference routes
+for twenty seeds at 1, 2, 3, 4, 8, 16 and 20 rooms, check pen gating, serialization,
+seed reproducibility and all object overlays. Earlier versions remain selectable;
+`--torch-affordance` is restricted to those versions, which contain torch puzzles.
+
 ## Varied environment (generator version 2)
 
 New version 2 runs use a [portable unpowered torch](portable_items.md). It can be
@@ -8,7 +113,7 @@ Batteries can be installed in a carried torch or one still in the drawer.
 Earlier fixed-station mechanics remain available with
 `torch_affordance: explicit_station`; see the [historical torch diagnostic](torch_diagnostic.md).
 
-New single rollouts and the default evaluation use version 2. The physical map
+Historical version 2 runs retain their original mechanics. The physical map
 has open passages; puzzle objects are distributed across **all** configured rooms.
 All workers start in the Office, which retains the final exit.
 
@@ -35,10 +140,10 @@ state. Existing structured tools and orchestration apply without engine changes.
 
 ```bash
 # Reproduce a four-room exploration environment without calling a model.
-.venv/bin/python scripts/rollout_llm.py --num-rooms 4 --seed 42 --dry-run
+.venv/bin/python scripts/rollout_llm.py --exploration-version 2 --num-rooms 4 --seed 42 --dry-run
 
 # Validate three seeds with scripted orchestration and deterministic replay.
-.venv/bin/python scripts/evaluate.py --num-rooms 4 --offline
+.venv/bin/python scripts/evaluate.py --config config/eval_exploration_varied.yaml --num-rooms 4 --offline
 
 # Explicit config; add --execute to call Azure.
 .venv/bin/python scripts/evaluate.py --config config/eval_exploration_varied.yaml

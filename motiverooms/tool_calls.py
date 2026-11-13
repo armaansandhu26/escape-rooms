@@ -69,7 +69,7 @@ TOOLS = (
                    ("item_id", "agent_id"), communication=True, large_team=True),
     ToolDefinition("report", "Send a private progress report to the orchestrator, limited to 40 words. Costs one turn.",
                    ("message",), communication=True, coordination=True),
-    ToolDefinition("write_on", "Append ink to a local writable surface using a carried writing tool. Printed text is unchanged; capacity is limited. Costs one turn.",
+    ToolDefinition("write_on", "Append ink to a local writable surface using a carried writing tool. Printed text is unchanged; capacity is limited. Reusable answer slates replace the previous submission; circuit boards accept connection lists such as A1-B2; B2-C3. Solved configurations may power connected mechanisms. Costs one turn.",
                    ("surface_id", "tool_id", "text")),
     ToolDefinition("set_dials", "Set the wheels of a local lock to the specified characters. Matching its combination opens it. Wheels remain adjustable when open; the combination is unchanged. Costs one turn.",
                    ("node_id", "value")),

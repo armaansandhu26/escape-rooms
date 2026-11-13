@@ -1,0 +1,495 @@
+{
+  "generator_version": 6,
+  "seed_range": [
+    0,
+    99
+  ],
+  "model_calls": 0,
+  "maps": [
+    {
+      "rooms": 1,
+      "verified": 100,
+      "distinct_structures": 100,
+      "distinct_room_hashes": 100,
+      "family_instances": {
+        "archive": 100,
+        "signal": 100,
+        "timing": 100,
+        "optics": 100,
+        "valves": 100,
+        "circuit": 100
+      },
+      "bootstrap_family_pairs": {
+        "archive / signal": 4,
+        "valves / timing": 7,
+        "signal / circuit": 4,
+        "timing / valves": 6,
+        "timing / archive": 5,
+        "valves / signal": 5,
+        "circuit / valves": 6,
+        "archive / timing": 8,
+        "archive / valves": 5,
+        "circuit / signal": 5,
+        "signal / valves": 2,
+        "signal / timing": 7,
+        "signal / archive": 7,
+        "circuit / timing": 7,
+        "timing / signal": 7,
+        "circuit / archive": 4,
+        "valves / circuit": 5,
+        "timing / circuit": 2,
+        "archive / circuit": 2,
+        "valves / archive": 2
+      },
+      "initial_branches": {
+        "min": 2,
+        "mean": 2.49,
+        "max": 3
+      },
+      "merge_nodes": {
+        "min": 1,
+        "mean": 2.97,
+        "max": 4
+      },
+      "dependency_depth": {
+        "min": 2,
+        "mean": 3.13,
+        "max": 5
+      },
+      "edges": {
+        "min": 4,
+        "mean": 7.18,
+        "max": 10
+      },
+      "cross_room_edges": {
+        "min": 0,
+        "mean": 0,
+        "max": 0
+      },
+      "witness_actions": {
+        "min": 52,
+        "mean": 52.64,
+        "max": 54
+      }
+    },
+    {
+      "rooms": 3,
+      "verified": 100,
+      "distinct_structures": 100,
+      "distinct_room_hashes": 100,
+      "family_instances": {
+        "archive": 100,
+        "signal": 100,
+        "timing": 100,
+        "optics": 100,
+        "valves": 100,
+        "circuit": 100
+      },
+      "bootstrap_family_pairs": {
+        "archive / signal": 5,
+        "valves / timing": 3,
+        "valves / signal": 6,
+        "archive / circuit": 7,
+        "circuit / valves": 8,
+        "timing / signal": 10,
+        "archive / timing": 9,
+        "timing / archive": 2,
+        "archive / valves": 3,
+        "circuit / archive": 4,
+        "timing / valves": 7,
+        "signal / timing": 8,
+        "signal / archive": 3,
+        "signal / valves": 3,
+        "timing / circuit": 3,
+        "circuit / signal": 4,
+        "circuit / timing": 4,
+        "signal / circuit": 7,
+        "valves / archive": 2,
+        "valves / circuit": 2
+      },
+      "initial_branches": {
+        "min": 2,
+        "mean": 2.5,
+        "max": 3
+      },
+      "merge_nodes": {
+        "min": 2,
+        "mean": 2.97,
+        "max": 4
+      },
+      "dependency_depth": {
+        "min": 2,
+        "mean": 3.19,
+        "max": 5
+      },
+      "edges": {
+        "min": 5,
+        "mean": 7.25,
+        "max": 10
+      },
+      "cross_room_edges": {
+        "min": 3,
+        "mean": 5.6,
+        "max": 9
+      },
+      "witness_actions": {
+        "min": 65,
+        "mean": 69.82,
+        "max": 76
+      }
+    },
+    {
+      "rooms": 8,
+      "verified": 100,
+      "distinct_structures": 100,
+      "distinct_room_hashes": 100,
+      "family_instances": {
+        "signal": 136,
+        "archive": 131,
+        "timing": 129,
+        "valves": 142,
+        "circuit": 123,
+        "optics": 139
+      },
+      "bootstrap_family_pairs": {
+        "signal / archive": 3,
+        "circuit / archive": 6,
+        "circuit / timing": 4,
+        "valves / archive": 4,
+        "archive / timing": 3,
+        "timing / valves": 7,
+        "valves / circuit": 3,
+        "valves / signal": 6,
+        "signal / valves": 7,
+        "valves / timing": 6,
+        "circuit / signal": 8,
+        "signal / circuit": 7,
+        "timing / archive": 9,
+        "archive / valves": 4,
+        "timing / circuit": 3,
+        "circuit / valves": 4,
+        "timing / signal": 6,
+        "signal / timing": 5,
+        "archive / signal": 2,
+        "archive / circuit": 3
+      },
+      "initial_branches": {
+        "min": 2,
+        "mean": 3.09,
+        "max": 4
+      },
+      "merge_nodes": {
+        "min": 2,
+        "mean": 4.24,
+        "max": 6
+      },
+      "dependency_depth": {
+        "min": 2,
+        "mean": 3.54,
+        "max": 5
+      },
+      "edges": {
+        "min": 7,
+        "mean": 10.62,
+        "max": 16
+      },
+      "cross_room_edges": {
+        "min": 7,
+        "mean": 10.62,
+        "max": 16
+      },
+      "witness_actions": {
+        "min": 102,
+        "mean": 121.66,
+        "max": 156
+      }
+    },
+    {
+      "rooms": 16,
+      "verified": 100,
+      "distinct_structures": 100,
+      "distinct_room_hashes": 100,
+      "family_instances": {
+        "circuit": 261,
+        "archive": 254,
+        "signal": 268,
+        "timing": 248,
+        "valves": 285,
+        "optics": 284
+      },
+      "bootstrap_family_pairs": {
+        "circuit / archive": 5,
+        "valves / timing": 6,
+        "archive / circuit": 4,
+        "timing / signal": 8,
+        "timing / circuit": 12,
+        "circuit / timing": 6,
+        "archive / signal": 6,
+        "circuit / valves": 4,
+        "circuit / signal": 3,
+        "signal / valves": 4,
+        "signal / circuit": 2,
+        "archive / timing": 8,
+        "signal / timing": 3,
+        "timing / archive": 10,
+        "valves / signal": 7,
+        "valves / circuit": 1,
+        "archive / valves": 3,
+        "timing / valves": 4,
+        "valves / archive": 2,
+        "signal / archive": 2
+      },
+      "initial_branches": {
+        "min": 2,
+        "mean": 2.85,
+        "max": 4
+      },
+      "merge_nodes": {
+        "min": 5,
+        "mean": 10.86,
+        "max": 14
+      },
+      "dependency_depth": {
+        "min": 4,
+        "mean": 5.36,
+        "max": 8
+      },
+      "edges": {
+        "min": 18,
+        "mean": 28.12,
+        "max": 35
+      },
+      "cross_room_edges": {
+        "min": 18,
+        "mean": 28.12,
+        "max": 35
+      },
+      "witness_actions": {
+        "min": 224,
+        "mean": 260.64,
+        "max": 308
+      }
+    },
+    {
+      "rooms": 20,
+      "verified": 100,
+      "distinct_structures": 100,
+      "distinct_room_hashes": 100,
+      "family_instances": {
+        "archive": 325,
+        "timing": 326,
+        "valves": 345,
+        "signal": 339,
+        "optics": 345,
+        "circuit": 320
+      },
+      "bootstrap_family_pairs": {
+        "archive / timing": 12,
+        "signal / valves": 7,
+        "archive / signal": 4,
+        "valves / archive": 7,
+        "circuit / valves": 4,
+        "archive / circuit": 6,
+        "valves / timing": 7,
+        "circuit / timing": 5,
+        "timing / signal": 1,
+        "circuit / archive": 5,
+        "circuit / signal": 3,
+        "timing / archive": 2,
+        "signal / timing": 8,
+        "timing / circuit": 6,
+        "archive / valves": 3,
+        "valves / signal": 6,
+        "signal / archive": 5,
+        "valves / circuit": 1,
+        "timing / valves": 5,
+        "signal / circuit": 3
+      },
+      "initial_branches": {
+        "min": 2,
+        "mean": 3.08,
+        "max": 4
+      },
+      "merge_nodes": {
+        "min": 9,
+        "mean": 13.75,
+        "max": 17
+      },
+      "dependency_depth": {
+        "min": 4,
+        "mean": 6,
+        "max": 11
+      },
+      "edges": {
+        "min": 27,
+        "mean": 36.4,
+        "max": 43
+      },
+      "cross_room_edges": {
+        "min": 27,
+        "mean": 36.4,
+        "max": 43
+      },
+      "witness_actions": {
+        "min": 296,
+        "mean": 336.99,
+        "max": 413
+      }
+    }
+  ],
+  "templates": {
+    "circuit": {
+      "samples": 200,
+      "unique_answers": 198,
+      "most_common_answer_fraction": 0.01,
+      "redundant_record_counts": [
+        0,
+        0
+      ],
+      "remaining_candidate_histograms": [
+        {
+          "7": 17,
+          "8": 19,
+          "9": 25,
+          "10": 31,
+          "11": 8,
+          "12": 12,
+          "13": 14,
+          "14": 25,
+          "15": 12,
+          "16": 15,
+          "17": 7,
+          "18": 9,
+          "19": 5,
+          "20": 1
+        },
+        {
+          "2": 200
+        }
+      ],
+      "circuit_solution_path_lengths": {
+        "4": 64,
+        "2": 75,
+        "3": 61
+      },
+      "redundant_record_examples": []
+    },
+    "optics": {
+      "samples": 200,
+      "unique_answers": 137,
+      "most_common_answer_fraction": 0.025,
+      "redundant_record_counts": [
+        0,
+        0
+      ],
+      "remaining_candidate_histograms": [
+        {
+          "4": 200
+        },
+        {
+          "2": 34,
+          "4": 166
+        }
+      ],
+      "circuit_solution_path_lengths": null,
+      "redundant_record_examples": []
+    },
+    "valves": {
+      "samples": 200,
+      "unique_answers": 103,
+      "most_common_answer_fraction": 0.025,
+      "redundant_record_counts": [
+        0,
+        0
+      ],
+      "remaining_candidate_histograms": [
+        {
+          "2": 113,
+          "3": 58,
+          "4": 22,
+          "5": 5,
+          "8": 2
+        },
+        {
+          "6": 17,
+          "10": 29,
+          "15": 52,
+          "18": 64,
+          "19": 38
+        }
+      ],
+      "circuit_solution_path_lengths": null,
+      "redundant_record_examples": []
+    },
+    "signal": {
+      "samples": 200,
+      "unique_answers": 199,
+      "most_common_answer_fraction": 0.01,
+      "redundant_record_counts": [
+        0,
+        0
+      ],
+      "remaining_candidate_histograms": [
+        {
+          "24": 200
+        },
+        {
+          "10": 200
+        }
+      ],
+      "circuit_solution_path_lengths": null,
+      "redundant_record_examples": []
+    },
+    "archive": {
+      "samples": 200,
+      "unique_answers": 197,
+      "most_common_answer_fraction": 0.01,
+      "redundant_record_counts": [
+        0,
+        0
+      ],
+      "remaining_candidate_histograms": [
+        {
+          "12": 200
+        },
+        {
+          "4": 145,
+          "6": 55
+        }
+      ],
+      "circuit_solution_path_lengths": null,
+      "redundant_record_examples": []
+    },
+    "timing": {
+      "samples": 200,
+      "unique_answers": 180,
+      "most_common_answer_fraction": 0.015,
+      "redundant_record_counts": [
+        0,
+        0
+      ],
+      "remaining_candidate_histograms": [
+        {
+          "2": 67,
+          "3": 67,
+          "4": 51,
+          "5": 15
+        },
+        {
+          "7": 20,
+          "11": 33,
+          "13": 35,
+          "15": 21,
+          "16": 8,
+          "18": 28,
+          "19": 9,
+          "28": 18,
+          "29": 28
+        }
+      ],
+      "circuit_solution_path_lengths": null,
+      "redundant_record_examples": []
+    }
+  },
+  "scope": "Constructive engine verification, labeled structural diversity, and independent candidate enumeration. No LLM difficulty or generalization measurement."
+}

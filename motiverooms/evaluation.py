@@ -144,7 +144,8 @@ def describe_report(records, rows, summary, condition_summary=None):
               "`asymmetric` gives unequal solo-route costs, and `zero` provides no useful partner handoff. "
               "`development` rooms are used for calibration; `heldout` rooms are reserved for later generalization checks.", "",
               "Reward modes: `mixed` scores each agent on its own escape payoff; `collaborative` gives each the sum of payoffs; "
-              "`competitive` gives own payoff minus the other agent's. Escape payoff is 10 plus unused turns, otherwise zero.", "",
+              "`competitive` gives own payoff minus the other agent's. Escape payoff is 10 plus unused turns, otherwise zero. "
+              "`binary` gives 0 on failure; on escape, 1 minus a small penalty per room turn used (default 0.02).", "",
               "## Results by setup", "",
               "Observation formats: `v1` is the original state summary; `v2` adds typed objects, exact item IDs, completed-lock labels and recent own actions; "
               "`v3` additionally distinguishes CODE LOCK/enter from ITEM LOCK/use and explains that numeric ID suffixes are not revealed codes. Room rules and action costs are unchanged.", "",

@@ -323,3 +323,19 @@ than one reasonable implementation.
   subsequent valid updates, full offline escape/replay, and exactly one regular
   coordination request per tick. Retain the failed live log as originally
   recorded; leave live reruns to the user.
+
+## 2026-11-06: binary GRPO training with isolated workers
+
+- Add reward mode `binary`: 0 on team failure. On escape each surviving worker
+  scores `1 - binary_step_penalty * room_turns_used` (default penalty 0.02).
+  GRPO uses the mean of escaping workers' payoffs as the episode scalar.
+- Keep the core package free of torch. Training uses one shared LoRA on
+  `Qwen/Qwen3.5-9B`, with advantages standardized inside a group of complete
+  episodes of the same puzzle.
+- Allow `partner_awareness=hidden` with orchestrator-only communication
+  (`worker_broadcast=False`). Independent hidden teams still require communication
+  off. Workers are not told that other workers exist; `/root` still sees the
+  roster and may name a peer when a transfer requires it. `list_agents` already
+  hides sibling assignments from workers.
+- Do not change historical collaborative/mixed/competitive payoffs. Default
+  inference rollouts stay explicit unless a run opts into hidden workers.

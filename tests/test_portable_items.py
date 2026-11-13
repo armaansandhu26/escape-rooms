@@ -173,8 +173,8 @@ def test_portable_activation_replays_and_reset_restores_original_items(tmp_path)
 
 @pytest.mark.parametrize("seed", [0, 42, 57, 91])
 def test_default_portable_generated_puzzle_preserves_reference_and_station_comparison(seed):
-    case = generate_exploration_episode(seed)
-    station = generate_exploration_episode(seed, torch_affordance="explicit_station")
+    case = generate_exploration_episode(seed, version=2)
+    station = generate_exploration_episode(seed, version=2, torch_affordance="explicit_station")
     assert case.metadata["torch_affordance"] == "portable"
     assert case.room.codes == station.room.codes
     assert case.metadata["reference"] == station.metadata["reference"]
