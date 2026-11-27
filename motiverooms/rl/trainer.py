@@ -11,7 +11,7 @@ from motiverooms.llm_policy import LLMAgentPolicy
 from motiverooms.orchestration import OrchestratorLimits, run_orchestrated_episode
 from motiverooms.rewards import DEFAULT_BINARY_STEP_PENALTY, binary_episode_reward, exit_opened
 from motiverooms.rl.algorithm import group_advantages, token_grpo_loss
-from motiverooms.rl.client import LanguageModel, RoleClient
+from motiverooms.rl.client import LanguageModel, ModelCallBudget, RoleClient
 from motiverooms.rl.traces import EpisodeRollout, GenerationTrace
 from motiverooms.schema import load_room
 
@@ -28,10 +28,12 @@ class GRPOConfig:
     room_source: str = "exploration"
     exploration_version: int = 6
     num_rooms: int = 3
+    writing_station: bool = False
     turn_budget: int | None = None
     max_steps: int | None = None
+    max_model_calls: int | None = None
     min_subagents: int = 2
-    max_subagents: int = 2
+    max_subagents: int | None = 2
     worker_lifecycle: str = "fixed_initial"
     initial_workers: int | None = 2
     group_size: int = 4
@@ -50,6 +52,7 @@ class GRPOConfig:
     train_seed_start: int = 1000000
     eval_seeds: tuple[int, ...] = (1042, 1057, 1091)
     eval_interval: int = 0
+    eval_repeats: int = 1
     sampling_seed: int = 42
     steps: int = 20
     output: str = "runs/grpo_qwen"
@@ -58,13 +61,13 @@ class GRPOConfig:
 
     def validate(self) -> None:
         """Check run settings before any model weights are downloaded."""
-        for name in ("steps", "num_rooms", "max_new_tokens", "lora_rank", "lora_alpha"):
+        for name in ("steps", "num_rooms", "max_new_tokens", "lora_rank", "lora_alpha", "eval_repeats"):
             value = getattr(self, name)
             if type(value) is not int or value < 1:
                 raise ValueError(f"{name} must be a positive integer")
         if type(self.group_size) is not int or self.group_size < 2:
             raise ValueError("group_size must be an integer >= 2")
-        for name in ("max_steps", "turn_budget"):
+        for name in ("max_steps", "turn_budget", "max_model_calls"):
             value = getattr(self, name)
             if value is not None and (type(value) is not int or value < 1):
                 raise ValueError(f"{name} must be a positive integer or null")
@@ -80,14 +83,16 @@ class GRPOConfig:
             raise ValueError("clip_eps must be in [0, 1)")
         if self.lora_dropout != 0:
             raise ValueError("lora_dropout must be zero for consistent policy scoring")
-        for name in ("load_in_4bit", "worker_broadcast"):
+        for name in ("load_in_4bit", "worker_broadcast", "writing_station"):
             if type(getattr(self, name)) is not bool:
                 raise ValueError(f"{name} must be a boolean")
         if self.mode != "binary" or self.room_source != "exploration":
             raise ValueError("This trainer supports mode=binary and room_source=exploration")
         if type(self.exploration_version) is not int or self.exploration_version not in (1, 2, 3, 4, 5, 6):
             raise ValueError("exploration_version must be one of 1, 2, 3, 4, 5, 6")
-        OrchestratorLimits(min_subagents=self.min_subagents, max_subagents=self.max_subagents)
+        if self.max_subagents is None and self.worker_lifecycle != "dynamic":
+            raise ValueError("max_subagents=null requires worker_lifecycle=dynamic")
+        self.orchestrator_limits()
         if self.worker_lifecycle not in {"bounded", "fixed_initial", "dynamic"}:
             raise ValueError("Unknown worker_lifecycle")
         if self.initial_workers is not None:
@@ -115,6 +120,10 @@ class GRPOConfig:
             raise ValueError("train_seed_start must be a nonnegative integer")
         if self.room and self.seed_strategy == "fresh":
             raise ValueError("Fresh seeds require generated rooms; unset room or use seed_strategy=cycle")
+        if self.room and self.writing_station:
+            raise ValueError("writing_station requires generated rooms; unset room")
+        if self.writing_station and (self.exploration_version != 3 or self.num_rooms < 3):
+            raise ValueError("writing_station requires exploration_version=3 and num_rooms>=3")
         if type(self.eval_interval) is not int or self.eval_interval < 0:
             raise ValueError("eval_interval must be nonnegative")
         if self.eval_interval and (self.room or not self.eval_seeds or
@@ -123,6 +132,12 @@ class GRPOConfig:
         for name in ("model_id", "output"):
             if not isinstance(getattr(self, name), str) or not getattr(self, name).strip():
                 raise ValueError(f"{name} must be a nonempty string")
+
+    def orchestrator_limits(self) -> OrchestratorLimits:
+        # Dynamic runtime removes the numeric cap; the legacy limits object
+        # still needs a finite placeholder for its shared validation contract.
+        maximum = self.min_subagents if self.max_subagents is None else self.max_subagents
+        return OrchestratorLimits(min_subagents=self.min_subagents, max_subagents=maximum)
 
     def training_seed(self, step: int) -> int:
         """Deterministic fresh seeds, excluding every reserved evaluation seed."""
@@ -168,7 +183,7 @@ class GRPOTrainer:
         self._room_budgets = {}
 
     def worker_client(self, agent: str) -> RoleClient:
-        return RoleClient(self.backend, agent)
+        return RoleClient(self.backend, agent, budget=self.root_client.budget)
 
     def load_room(self, seed: int):
         if self.config.room:
@@ -178,6 +193,9 @@ class GRPOTrainer:
             seed, ConnectedRoomsConfig(self.config.num_rooms),
             version=self.config.exploration_version,
         )
+        if self.config.writing_station:
+            from motiverooms.object_affordances import with_writing_station
+            episode = with_writing_station(episode)
         self._room_budgets[episode.room.id] = episode.metadata["recommended_turn_budget"]
         return episode.room
 
@@ -193,6 +211,8 @@ class GRPOTrainer:
         self.root_client.calls.clear()
         self.root_client.traces.clear()
         config = self.config
+        self.root_client.budget = (ModelCallBudget(config.max_model_calls)
+                                   if config.max_model_calls is not None else None)
         clients = {}
 
         def worker_factory(agent, env, assignment=""):
@@ -211,7 +231,7 @@ class GRPOTrainer:
 
         controller = CollaborationOrchestrator(
             self.root_client,
-            OrchestratorLimits(min_subagents=config.min_subagents, max_subagents=config.max_subagents),
+            config.orchestrator_limits(),
             worker_lifecycle=config.worker_lifecycle, initial_workers=config.initial_workers,
         )
         result = run_orchestrated_episode(
@@ -242,7 +262,13 @@ class GRPOTrainer:
             traces=traces, reward=reward, success=success,
             steps=(result.get("end") or {}).get("state", {}).get("env_step", 0),
             reason=(result.get("end") or {}).get("reason", "unknown"),
-            metadata=dict(rewards=(result.get("end") or {}).get("rewards", {})),
+            metadata=dict(rewards=(result.get("end") or {}).get("rewards", {}),
+                          physical_objects=(result.get("metrics") or {}).get("physical_objects", {}),
+                          object_events=list(engine.object_events) if engine is not None else [],
+                          workers_created=len(clients),
+                          model_calls=len(traces),
+                          calls_by_role={role: sum(t.role == role for t in traces)
+                                         for role in sorted({t.role for t in traces})}),
         )
 
     def group_rollouts(self, room) -> list[EpisodeRollout]:
@@ -255,12 +281,21 @@ class GRPOTrainer:
         if not self.config.eval_seeds or (self.config.seed_strategy == "cycle" and
                                           set(self.config.eval_seeds) & set(self.config.seeds)):
             raise ValueError("eval_seeds must be nonempty and disjoint from training seeds")
-        rollouts = [self.rollout(self.load_room(seed)) for seed in self.config.eval_seeds]
+        records = []
+        rollouts = []
+        for seed in self.config.eval_seeds:
+            for repeat in range(self.config.eval_repeats):
+                item = self.rollout(self.load_room(seed))
+                rollouts.append(item)
+                records.append(dict(seed=seed, repeat=repeat, reward=item.reward,
+                                    success=item.success, steps=item.steps, reason=item.reason,
+                                    **item.metadata))
         return dict(
             seeds=list(self.config.eval_seeds),
             mean_reward=sum(item.reward for item in rollouts) / len(rollouts),
             success_rate=sum(item.success for item in rollouts) / len(rollouts),
             reasons=[item.reason for item in rollouts],
+            episodes=records,
         )
 
     def train_step(self, room) -> dict:
@@ -325,6 +360,14 @@ class GRPOTrainer:
             reward_std=math.sqrt(sum((r.reward - reward_mean) ** 2
                                      for r in rollouts) / len(rollouts)),
             completion_tokens=sum(len(t.completion_token_ids) for r in rollouts for t in r.traces),
+            mixed_success_group=any(r.success for r in rollouts) and not all(r.success for r in rollouts),
+            task_signal=any(a != 0 for a in advantages),
+            model_calls=[r.metadata.get("model_calls", len(r.traces)) for r in rollouts],
+            workers_created=[r.metadata.get("workers_created") for r in rollouts],
+            episodes=[dict(reward=r.reward, success=r.success, reason=r.reason,
+                           steps=r.steps, **r.metadata) for r in rollouts],
+            calls_by_role={role: sum(t.role == role for r in rollouts for t in r.traces)
+                           for role in sorted({t.role for r in rollouts for t in r.traces})},
         )
 
     def _trace_loss(self, trace: GenerationTrace, advantage: float):

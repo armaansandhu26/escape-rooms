@@ -1,10 +1,50 @@
 """Deterministic physical-object overlays; never a communication strategy prompt."""
 from dataclasses import replace
+from copy import deepcopy
+import re
 
 from motiverooms.connected_generator import ConnectedEpisode
 from motiverooms.schema import Item, Node
 
 OBJECT_CONDITIONS = ("baseline", "writing", "writing_dials")
+
+
+def with_writing_station(episode: ConnectedEpisode) -> ConnectedEpisode:
+    """Give existing required v3 clues writable paper forms, without new hints."""
+    room = episode.room
+    if not room.is_shared or episode.metadata.get("generator_version") != 3 or len(room.locations) < 3:
+        raise ValueError("Puzzle writing materials require v3 with at least three rooms")
+    mapping = dict(evidence_1="shipping_receipt", evidence_2="notepad",
+                   evidence_3="calendar_annotation", wall_plaque="notebook")
+    if {"shipping_receipt", "notepad", "calendar_annotation"} & {n.id for n in room.nodes}:
+        raise ValueError("Writing station identifiers already exist")
+    descriptions = {
+        "evidence_1": "A shipping receipt with space in the margins.",
+        "evidence_2": "A notepad with a printed entry and blank space below.",
+        "evidence_3": "A calendar page with a printed annotation and blank margins.",
+        "wall_plaque": "An open notebook containing a frieze of symbols, with blank space below.",
+    }
+    nodes = []
+    for node in room.nodes:
+        if node.id == "notebook":
+            continue  # The order clue now supplies the puzzle-relevant notebook.
+        changes = dict(id=mapping.get(node.id, node.id),
+                       contents=tuple(mapping.get(child, child) for child in node.contents))
+        if node.id in mapping:
+            changes.update(desc=descriptions[node.id] + (" " + node.desc if node.id != "wall_plaque" else ""),
+                           writing_capacity=1000 if node.id == "wall_plaque" else 240)
+        nodes.append(replace(node, **changes))
+    pattern = re.compile(r"\b(?:" + "|".join(map(re.escape, mapping)) + r")\b")
+    def rewrite(action):
+        return pattern.sub(lambda match: mapping[match.group()], action)
+    metadata = deepcopy(episode.metadata)
+    metadata.update(writing_station=True, puzzle_paper_ids=list(mapping.values()))
+    metadata["reference_actions"] = [rewrite(action) for action in metadata["reference_actions"]]
+    metadata["reference"] = [{agent: rewrite(action) for agent, action in tick.items()}
+                             for tick in metadata["reference"]]
+    for module in metadata["modules"]:
+        module["clue"] = mapping.get(module["clue"], module["clue"])
+    return ConnectedEpisode(replace(room, nodes=tuple(nodes)), metadata)
 
 
 def with_object_affordances(episode: ConnectedEpisode, condition: str = "baseline") -> ConnectedEpisode:

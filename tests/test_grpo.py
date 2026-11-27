@@ -173,3 +173,32 @@ def test_isolated_worker_instructions_reach_the_language_model():
     root_prompt = next(request["instructions"] for request in backend.requests if request["role"] == "/root")
     assert "Failed escapes score 0" in root_prompt
     assert "not told that other workers exist" in root_prompt
+
+
+def test_shared_policy_call_cap_applies_to_root_and_workers_and_resets():
+    from scripts.train_grpo import smoke_backend
+    backend = smoke_backend()
+    trainer = GRPOTrainer(backend, GRPOConfig(
+        max_model_calls=8, max_steps=5, room="rooms/examples/shared_mat.yaml"))
+    assert trainer.root_client.backend is trainer.worker_client("/root/scout").backend is backend
+    room = trainer.load_room(42)
+    for _ in range(2):
+        item = trainer.rollout(room)
+        assert item.reason == "budget_exceeded"
+        assert item.metadata["model_calls"] == 8
+        assert "/root" in item.metadata["calls_by_role"]
+        assert any(role != "/root" for role in item.metadata["calls_by_role"])
+        assert item.reward == 0
+
+
+def test_evaluation_repeats_and_retains_per_room_results(monkeypatch):
+    from motiverooms.rl.traces import EpisodeRollout
+    trainer = GRPOTrainer(ScriptedLanguageModel(), GRPOConfig(
+        seeds=(1,), eval_seeds=(2, 3), eval_repeats=4))
+    monkeypatch.setattr(trainer, "load_room", lambda seed: seed)
+    monkeypatch.setattr(trainer, "rollout", lambda seed: EpisodeRollout(
+        [], float(seed == 2), seed == 2, 1, "test"))
+    result = trainer.evaluate()
+    assert len(result["episodes"]) == 8
+    assert [r["seed"] for r in result["episodes"]] == [2] * 4 + [3] * 4
+    assert result["success_rate"] == 0.5

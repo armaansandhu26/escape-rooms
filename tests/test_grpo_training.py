@@ -88,6 +88,22 @@ def test_real_gradient_increases_probability_of_successful_actions():
     assert model.model.live_graphs == 0
 
 
+@pytest.mark.parametrize("role", ["/root", "/root/scout"])
+def test_each_role_updates_the_same_policy_parameters(role):
+    model = backend()
+    good, bad = trace(model, 1), trace(model, 0)
+    good.role = bad.role = role
+    trainer = trainer_for(model, [episode([good], 1), episode([bad], 0)])
+    root = trainer.root_client
+    worker = trainer.worker_client("/root/scout")
+    parameter = model.trainable_parameters()[0]
+    metrics = trainer.train_step(None)
+    assert root.backend is worker.backend is model
+    assert root.backend.trainable_parameters()[0] is worker.backend.trainable_parameters()[0] is parameter
+    assert parameter.item() > 0
+    assert metrics["calls_by_role"] == {role: 2}
+
+
 def test_tied_rewards_still_apply_kl_gradient_toward_reference():
     model = backend(value=1.0)
     rollouts = [episode([trace(model, 1)], 0) for _ in range(2)]
@@ -245,7 +261,8 @@ def test_cli_evaluation_preserves_training_random_stream_and_saves_records(monke
     import motiverooms.rl.qwen as qwen
     from scripts import train_grpo
     parameter = torch.nn.Parameter(torch.tensor(0.0))
-    saver = SimpleNamespace(save_pretrained=lambda path: None)
+    saver = SimpleNamespace(save_pretrained=lambda path: None,
+                            named_parameters=lambda: [("weight", parameter)])
     monkeypatch.setattr(qwen, "QwenLoRAModel", lambda settings: SimpleNamespace(
         trainable_parameters=lambda: [parameter], model=saver, tokenizer=saver,
     ))
@@ -278,3 +295,75 @@ def test_cli_evaluation_preserves_training_random_stream_and_saves_records(monke
     assert [item["step"] for item in evaluations] == [-1, 0, 1]
     assert (tmp_path / "run/config.json").is_file()
     assert len((tmp_path / "run/history.jsonl").read_text().splitlines()) == 2
+
+
+def test_cli_resume_matches_uninterrupted_parameters_optimizer_rng_and_room_seeds(monkeypatch, tmp_path):
+    import motiverooms.rl.qwen as qwen
+    from scripts import train_grpo
+    draws = []
+
+    def make_backend(settings):
+        model = torch.nn.Linear(1, 1, bias=False)
+        model.save_pretrained = lambda path: None
+        return SimpleNamespace(model=model, trainable_parameters=lambda: list(model.parameters()),
+                               tokenizer=SimpleNamespace(save_pretrained=lambda path: None))
+
+    class Trainer:
+        def __init__(self, model, config, optimizer):
+            self.model, self.optimizer = model.model, optimizer
+        def load_room(self, seed):
+            return seed
+        def train_step(self, room):
+            python_draw, torch_draw = random.random(), torch.rand(()).item()
+            draws.append((room, python_draw, torch_draw))
+            self.optimizer.zero_grad()
+            loss = (self.model.weight - python_draw - torch_draw).square().sum()
+            loss.backward()
+            self.optimizer.step()
+            return dict(loss=loss.item(), success_rate=0, rewards=[0, 0], reward_std=0,
+                        optimizer_step=True)
+        def evaluate(self):
+            random.random()
+            torch.rand(10)
+            return dict(mean_reward=0, success_rate=0)
+
+    monkeypatch.setattr(qwen, "QwenLoRAModel", make_backend)
+    monkeypatch.setattr(train_grpo, "GRPOTrainer", Trainer)
+    config = tmp_path / "train.yaml"
+    config.write_text(json.dumps(dict(seed_strategy="fresh", train_seed_start=100,
+                                      eval_seeds=[500], eval_interval=1, sampling_seed=42)))
+    def run(name, steps, resume=None):
+        args = ["--config", str(config), "--steps", str(steps), "--output", str(tmp_path / name)]
+        if resume:
+            args.extend(["--resume", str(resume)])
+        assert train_grpo.main(args) == 0
+        return torch.load(tmp_path / name / f"checkpoint_step_{steps}.pt", weights_only=True)
+
+    full = run("full", 4)
+    full_draws = list(draws)
+    draws.clear()
+    run("first", 2)
+    resumed = run("continued", 4, tmp_path / "first/checkpoint_step_2.pt")
+    assert draws == full_draws
+    assert [entry[0] for entry in draws] == [100, 101, 102, 103]
+    assert full["next_step"] == resumed["next_step"] == 4
+    assert torch.equal(full["parameters"]["weight"], resumed["parameters"]["weight"])
+    assert torch.equal(full["torch_rng"], resumed["torch_rng"])
+    assert full["python_rng"] == resumed["python_rng"]
+    for key, value in full["optimizer"]["state"][0].items():
+        assert torch.equal(value, resumed["optimizer"]["state"][0][key])
+    history = [json.loads(line) for line in (tmp_path / "continued/history.jsonl").read_text().splitlines()]
+    assert [entry["step"] for entry in history] == [2, 3]
+
+    # Reject incompatible settings and non-increasing targets before loading weights.
+    from motiverooms.rl.checkpoint import read_checkpoint
+    from motiverooms.rl.trainer import load_train_config
+    settings = load_train_config(config)
+    settings.steps = 4
+    settings.group_size = 8
+    with pytest.raises(ValueError, match="group_size"):
+        read_checkpoint(tmp_path / "first/checkpoint_step_2.pt", settings)
+    settings.group_size = 4
+    settings.steps = 2
+    with pytest.raises(ValueError, match="total target"):
+        read_checkpoint(tmp_path / "first/checkpoint_step_2.pt", settings)

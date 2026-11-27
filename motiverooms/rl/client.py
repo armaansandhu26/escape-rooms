@@ -9,6 +9,22 @@ from typing import Protocol
 
 from motiverooms.rl.traces import GenerationTrace
 from motiverooms.tool_calls import ToolResponse
+from motiverooms.telemetry import BudgetExceeded
+
+
+@dataclass
+class ModelCallBudget:
+    """One thread-safe generation limit shared by every seat in an episode."""
+
+    limit: int
+    calls: int = 0
+    lock: Lock = field(default_factory=Lock, repr=False)
+
+    def reserve(self):
+        with self.lock:
+            if self.calls >= self.limit:
+                raise BudgetExceeded("Shared model-call budget reached")
+            self.calls += 1
 
 
 class LanguageModel(Protocol):
@@ -35,6 +51,7 @@ class RoleClient:
     role: str
     calls: list[dict] = field(default_factory=list)
     traces: list[GenerationTrace] = field(default_factory=list)
+    budget: ModelCallBudget | None = None
 
     def complete_tools(self, *, instructions: str, input_items: list[dict],
                        tools: list[dict]) -> ToolResponse:
@@ -46,6 +63,8 @@ class RoleClient:
 
     def _complete(self, instructions, input_items, tools, required) -> ToolResponse:
         started = perf_counter()
+        if self.budget is not None:
+            self.budget.reserve()
         response, trace, record = self.backend.complete(
             role=self.role, instructions=instructions, input_items=input_items,
             tools=tools, required=required,

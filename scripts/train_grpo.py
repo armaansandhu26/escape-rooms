@@ -12,6 +12,7 @@ from pathlib import Path
 from dataclasses import asdict
 import json
 import sys
+from time import perf_counter
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -28,6 +29,8 @@ def parse_args(argv=None):
     parser.add_argument("--output", type=Path)
     parser.add_argument("--steps", type=int)
     parser.add_argument("--group-size", type=int)
+    parser.add_argument("--resume", type=Path,
+                        help="Resume a training checkpoint into a fresh output; --steps is the total target.")
     parser.add_argument("--seed", type=int, help="Use one fixed training seed (sets seed_strategy=cycle).")
     parser.add_argument("--dry-run", action="store_true", help="Print the resolved config and exit.")
     parser.add_argument("--preflight", action="store_true",
@@ -74,9 +77,12 @@ def main(argv=None) -> int:
     config.validate()
     print("GRPO / LoRA training")
     print(f"  model: {config.model_id}")
+    print("  weights: one shared base + one shared LoRA for /root and all workers")
+    print(f"  shared model-call cap per episode: {config.max_model_calls}")
     print(f"  reward: {config.mode} (0 on failure; else 1 - {config.binary_step_penalty} * room turns)")
     print(f"  worker awareness: {config.partner_awareness}")
-    print(f"  team: {config.worker_lifecycle} {config.initial_workers} workers")
+    print(f"  team: {config.worker_lifecycle} | initial={config.initial_workers} "
+          f"min={config.min_subagents} max={config.max_subagents}")
     print(f"  group_size: {config.group_size} | steps: {config.steps}")
     print(f"  LoRA rank={config.lora_rank} alpha={config.lora_alpha}")
     if args.dry_run:
@@ -88,8 +94,11 @@ def main(argv=None) -> int:
         print(json.dumps(report, indent=2))
         return 0 if report["ok"] else 1
     if args.smoke:
+        if args.resume:
+            raise ValueError("--resume cannot be combined with --smoke")
         config.group_size = min(config.group_size, 2)
         config.max_steps = 2
+        config.writing_station = False
         config.room = str(ROOT / "rooms/examples/shared_mat.yaml")
         trainer = GRPOTrainer(smoke_backend(), config)
         room = trainer.load_room(config.seeds[0])
@@ -110,6 +119,8 @@ def main(argv=None) -> int:
             raise TrainExtraError("Install training support: pip install -e '.[train]'") from error
         random.seed(config.sampling_seed)
         torch.manual_seed(config.sampling_seed)
+        from motiverooms.rl.checkpoint import read_checkpoint, restore_checkpoint, save_checkpoint
+        resumed = read_checkpoint(args.resume, config) if args.resume else None
         model = QwenLoRAModel(QwenLoRASettings(
             model_id=config.model_id, lora_rank=config.lora_rank, lora_alpha=config.lora_alpha,
             lora_dropout=config.lora_dropout, max_new_tokens=config.max_new_tokens,
@@ -119,6 +130,11 @@ def main(argv=None) -> int:
         print(error, file=sys.stderr)
         return 1
     optimizer = torch.optim.AdamW(model.trainable_parameters(), lr=config.learning_rate)
+    start_step = 0
+    if resumed is not None:
+        restore_checkpoint(resumed, model, optimizer)
+        start_step = resumed["next_step"]
+        print(f"  resumed {start_step} completed steps; continuing to {config.steps}", flush=True)
     trainer = GRPOTrainer(model, config, optimizer=optimizer)
     output.mkdir(parents=True, exist_ok=True)
     (output / "config.json").write_text(json.dumps(asdict(config), indent=2) + "\n")
@@ -131,7 +147,9 @@ def main(argv=None) -> int:
         except metadata.PackageNotFoundError:
             versions[name] = None
     runtime = dict(python=sys.version, platform=platform.platform(), cuda=torch.version.cuda,
-                   packages=versions)
+                   packages=versions, policy_sharing="one_base_one_lora_all_roles",
+                   resumed_from=str(args.resume.resolve()) if args.resume else None,
+                   completed_steps_at_start=start_step)
     (output / "runtime.json").write_text(json.dumps(runtime, indent=2) + "\n")
 
     def evaluate(step):
@@ -149,19 +167,29 @@ def main(argv=None) -> int:
             handle.write(json.dumps(metrics) + "\n")
         print(f"eval {step}: success={metrics['success_rate']:.2f} reward={metrics['mean_reward']:.3f}",
               flush=True)
+        if any(reason in {"policy_error", "api_error"} for reason in metrics.get("reasons", [])):
+            raise RuntimeError("Evaluation rollout error: inspect evaluation.jsonl before training")
 
     if config.eval_interval:
-        evaluate(-1)
-    for step in range(config.steps):
+        evaluate(start_step - 1)
+    for step in range(start_step, config.steps):
+        started = perf_counter()
+        if torch.cuda.is_available():
+            torch.cuda.reset_peak_memory_stats()
         seed = config.training_seed(step)
         room = trainer.load_room(seed)
         metrics = trainer.train_step(room)
         metrics["step"] = step
         metrics["seed"] = seed
+        metrics["wall_seconds"] = perf_counter() - started
+        metrics["peak_cuda_allocated_gib"] = (torch.cuda.max_memory_allocated() / 2**30
+                                              if torch.cuda.is_available() else None)
         with (output / "history.jsonl").open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(metrics) + "\n")
         print(f"step {step}: loss={metrics['loss']:.4f} success={metrics['success_rate']:.2f} "
               f"rewards={metrics['rewards']} update={metrics['optimizer_step']}", flush=True)
+        if any(reason in {"policy_error", "api_error"} for reason in metrics.get("reasons", [])):
+            raise RuntimeError("Rollout error: inspect history.jsonl before continuing training")
         if metrics["reward_std"] == 0:
             print("  Equal rewards: no task-learning signal in this group; only KL regularization applies.",
                   flush=True)
@@ -169,6 +197,8 @@ def main(argv=None) -> int:
             adapter = output / f"adapter_step_{step + 1}"
             model.model.save_pretrained(adapter)
             model.tokenizer.save_pretrained(adapter)
+        if (step + 1) % 5 == 0 or step + 1 == config.steps:
+            save_checkpoint(output / f"checkpoint_step_{step + 1}.pt", model, optimizer, config, step + 1)
         if config.eval_interval and ((step + 1) % config.eval_interval == 0 or step + 1 == config.steps):
             evaluate(step)
     model.model.save_pretrained(output / "adapter_final")

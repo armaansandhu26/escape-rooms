@@ -13,6 +13,7 @@ from motiverooms.env import MotiveRoomsEnv
 from motiverooms.experiment import physical_object_metrics, replay, run_episode
 from motiverooms.exploration_generator import generate_exploration_episode
 from motiverooms.object_affordances import with_object_affordances
+from motiverooms.object_affordances import with_writing_station
 from motiverooms.schema import Item, Node, Passage, Requirement, Room, RoomValidationError
 from motiverooms.tool_calls import ToolCall, tool_definitions
 from scripts.evaluate import execute_plan, load_cases, make_plan
@@ -52,6 +53,62 @@ def test_room_roundtrip_and_invalid_affordance_definitions():
             replace(original, nodes=tuple(replace(n, **updates) if n.id == node.id else n for n in original.nodes))
     with pytest.raises(RoomValidationError):
         replace(original, items=dict(original.items, pen=Item("pen", "pen", writing_tool="yes")))
+
+
+def test_four_room_writing_station_preserves_puzzle_and_supports_local_scribbling():
+    original = generate_exploration_episode(1000100, ConnectedRoomsConfig(4), version=3)
+    case = with_writing_station(original)
+    assert case.room.codes == original.room.codes
+    assert case.room.passages == original.room.passages
+    assert case.room.items == original.room.items
+    assert case.room.node("notebook").text == original.room.node("wall_plaque").text
+    for index, surface in enumerate(("shipping_receipt", "notepad", "calendar_annotation"), 1):
+        paper = case.room.node(surface)
+        assert paper.code == original.room.node(f"evidence_{index}").code
+        assert paper.hidden
+        assert surface in case.room.node(f"mechanism_{index}").contents
+    assert "station_pen" not in case.room.items
+    env = MotiveRoomsEnv(case.room, turn_budget=100)
+    # Solve the ordinary tool mechanisms and reveal the real clue papers first.
+    for tick in case.metadata["reference"][:-1]:
+        assert all(o.valid for o in env.step_joint(tick).values())
+    pen = next(item for item in env.engine.agents["A"].bag if case.room.items[item].writing_tool)
+    adjacency = {location: [] for location in case.room.locations}
+    for passage in case.room.passages:
+        a, b = passage.locations
+        adjacency[a].append(b)
+        adjacency[b].append(a)
+    def visit(agent, destination):
+        from collections import deque
+        pending = deque([(env.engine.agents[agent].location, [])])
+        seen = set()
+        while pending:
+            at, path = pending.popleft()
+            if at == destination:
+                for location in path:
+                    assert env.engine.step(agent, f"move({location})").valid
+                return
+            if at not in seen:
+                seen.add(at)
+                pending.extend((neighbor, path + [neighbor]) for neighbor in adjacency[at])
+    for surface in ("notebook", "notepad", "shipping_receipt", "calendar_annotation"):
+        node = case.room.node(surface)
+        printed = (node.text, node.code)
+        marking = f"remember {surface} 00123"
+        visit("A", node.location)
+        visit("B", adjacency[node.location][0])
+        assert env.engine.step("A", f"write_on({surface}, {pen}, {marking})").valid
+        assert marking not in env.observe("B")
+        assert not env.engine.step("B", f"inspect({surface})").valid
+        assert (case.room.node(surface).text, case.room.node(surface).code) == printed
+        visit("B", node.location)
+        result = env.engine.step("B", f"inspect({surface})")
+        assert result.valid and marking in result.result
+    # Reframed papers leave the generator's constructive solution valid.
+    fresh = MotiveRoomsEnv(case.room, turn_budget=case.metadata["recommended_turn_budget"])
+    for tick in case.metadata["reference"]:
+        assert all(o.valid for o in fresh.step_joint(tick).values())
+    assert fresh.round_over
 
 
 def test_native_and_text_calls_preserve_text_and_values():
