@@ -31,14 +31,32 @@ additional model call. Updates still consume generated tokens within the normal
 completion limit; start with small batches. Current assignments and public worker
 lifecycle status remain separate from evidence of physical execution.
 
-Each claim must cite a delivered worker report by message ID and exact quotation.
+Root writes a short free-form note and selects its section, basis and supporting
+report-line ID. It does not have to split discoveries into separate fields or
+reproduce exact quotations. Example update shape:
+
+```json
+{"section": "clues", "note": "Receipt reports code 0051, crest 1", "basis": "reported", "report_id": "r7"}
+```
+
+`r7` is illustrative: root must copy a real `report_id` from its delivered
+`report_memory`. Each retained line has a short, stable ID, distinct from the
+original message ID. The code attaches that line's original text, author and
+message IDs without extracting any puzzle facts. `board_help` shows the format
+using an actual delivered report line; the example does not populate the board.
+Workers continue reporting in their own words. Only root chooses notes and
+reasons about their contents; reports alone never create board entries.
+
 The board checks citation provenance, not semantic correctness or truth. Entries
 retain their reporting worker, quotation, age and reported/hypothesis distinction.
-Different values remain visible rather than overwriting each other. It never
+Different notes remain visible rather than overwriting each other. There is no
+automatic matching, contradiction resolution or code-to-safe inference. It never
 reads private worker observations, engine state or tool results behind root's back.
 Root must relay useful information to workers explicitly. Like existing root
 context, the board may be included if root explicitly chooses `fork_turns: all`.
-Malformed updates produce feedback without blocking the collaboration action.
+Malformed updates produce feedback with the expected fields or available report
+IDs without blocking the collaboration action. Batches remain atomic. Use the
+new four-field format; the previous seven-field format is rejected.
 The board is bounded to 64 claims and 16,000 characters of claim content, with
 visible eviction counts; its snapshot appears only in the newest conversation view.
 
@@ -51,12 +69,12 @@ These commands belong inside your GPU allocation, from the repository root:
 .venv/bin/python scripts/train_grpo.py --config config/eval_grpo_puzzle_board.yaml --eval-only --dry-run
 CUDA_VISIBLE_DEVICES=0 .venv/bin/python -u scripts/train_grpo.py \
   --config config/eval_grpo_puzzle_board.yaml --eval-only \
-  --output runs/puzzle_board_eval_80
+  --output runs/puzzle_board_eval_80_v2
 
 # Matched control: same seeds and settings, board disabled, separate output.
 CUDA_VISIBLE_DEVICES=0 .venv/bin/python -u scripts/train_grpo.py \
   --config config/eval_grpo_puzzle_board.yaml --eval-only --no-puzzle-board \
-  --output runs/puzzle_board_control_80
+  --output runs/puzzle_board_control_80_v2
 ```
 
 `--eval-only` initializes the base with a fresh adapter and performs no optimizer

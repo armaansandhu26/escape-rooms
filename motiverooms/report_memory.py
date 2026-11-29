@@ -15,6 +15,7 @@ class ReportMemory:
         self.max_entries = max_entries
         self.max_characters = max_characters
         self._entries = {}
+        self._sequence = 0
         self.evicted = 0
 
     def record(self, messages, step):
@@ -24,7 +25,10 @@ class ReportMemory:
                     continue
                 key = (message["author"], line)
                 previous = self._entries.pop(key, {})
+                if not previous:
+                    self._sequence += 1
                 self._entries[key] = dict(
+                    report_id=previous.get("report_id", f"r{self._sequence}"),
                     author=message["author"], text=line, kind=message["kind"],
                     first_message_id=previous.get("first_message_id", message["id"]),
                     last_message_id=message["id"],
@@ -35,7 +39,11 @@ class ReportMemory:
                     del self._entries[next(iter(self._entries))]
                     self.evicted += 1
 
-    def view(self):
+    def view(self, *, include_ids=False):
+        entries = deepcopy(list(self._entries.values()))
+        if not include_ids:
+            for entry in entries:
+                entry.pop("report_id")
         return dict(unverified=True, retention="Oldest distinct report lines are evicted at the limits.",
                     max_entries=self.max_entries, max_characters=self.max_characters,
-                    evicted_lines=self.evicted, entries=deepcopy(list(self._entries.values())))
+                    evicted_lines=self.evicted, entries=entries)

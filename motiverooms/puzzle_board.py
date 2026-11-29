@@ -7,31 +7,28 @@ from copy import deepcopy
 
 
 SECTIONS = ("clues", "locks", "dependencies", "exit")
-FIELDS = ("section", "subject", "attribute", "value", "basis", "message_id", "quote")
+FIELDS = ("section", "note", "basis", "report_id")
 
 BOARD_PROMPT = """
-Maintain puzzle_board through board_updates on your existing collaboration calls.
-Use [] when there is no new evidence; do not spend a separate call maintaining it.
-Prefer one short claim per call to leave room for the collaboration arguments.
-Each update is one small claim: section (clues/locks/dependencies/exit), subject
-(reported object ID), attribute, value (string), basis (reported/hypothesis),
-message_id and an exact quote from that delivered report_memory line.
-Examples of attributes: code, crest, room, holder, prerequisite, status, symbol,
-order, attempted_code, rejected_code. Keep codes as strings with leading zeros.
-Record clue code and crest separately under the same source object. Record each
-lock's reported crest and room under its lock ID. Never infer a crest from an ID's
-numeric suffix. A proposed clue-to-lock match is a hypothesis, not an observation.
-Record a reported rejection under that lock's rejected_code; do not repeat it
-without new evidence. Preserve conflicting claims and request clarification only
-when the conflict blocks an action. Entries remain attributed worker claims;
-citations do not establish truth. Only report an opened lock when a worker reports
-the actual result, never because you assigned or proposed opening it.
-Use current_assignments and workers for requested work and lifecycle status;
-neither establishes physical progress. Resume existing workers with missing
-prerequisites or new evidence before creating duplicate searchers. Relay exact
-source/crest/code/target mappings, with unknowns explicit. Ask workers to report
-exact clue text, object IDs, locations, held prerequisites and actual tool outcomes
-at useful milestones, rather than narrating every action.
+You maintain puzzle_board as your own persistent working notes. Workers report
+in their own words; you decide which discoveries to record and how they connect.
+When a report supplies useful new information, record a short note through
+board_updates on your next collaboration call. Use [] when there is nothing new.
+Each note has just four fields: section (clues/locks/dependencies/exit), note
+(your concise text), basis (reported/hypothesis), report_id (copy the r-number
+shown on the supporting report_memory entry). You do not need to copy a quote or
+split a discovery into separate code/crest/location fields. The system attaches
+the cited report text and author; it does not interpret or verify your note.
+board_help shows a worked example using an actual delivered report line. It is
+an illustration, not a saved note or an instruction to copy irrelevant material.
+Put updates inside the board_updates argument of an available tool. The board
+is not an agent or a send_message target. Prefer one concise note per call so
+the collaboration arguments also fit. Do not make extra calls just to fill it.
+Keep exact IDs and leading zeros in your notes. Separate reported facts from
+your hypotheses; an assignment is not a result, and a worker claim is not verified
+world state. Preserve conflicting reports in separate notes until resolved.
+Use your notes and current assignments to decide the next useful work and relay
+findings explicitly. Workers do not automatically see your board.
 """
 
 
@@ -39,15 +36,27 @@ def board_tools(tools):
     """Piggyback updates on existing root tools, retaining strict schemas."""
     tools = deepcopy(tools)
     properties = {field: dict(type="string", minLength=1,
-                             maxLength=400 if field == "quote" else 160) for field in FIELDS}
+                             maxLength=800 if field == "note" else 160) for field in FIELDS}
     properties["section"] = dict(type="string", enum=list(SECTIONS))
     properties["basis"] = dict(type="string", enum=["reported", "hypothesis"])
+    properties["report_id"]["description"] = "Copy report_id from a delivered report_memory entry, e.g. r7."
     updates = dict(type="array", maxItems=8, items=dict(
         type="object", properties=properties, required=list(FIELDS), additionalProperties=False))
     for tool in tools:
         tool["parameters"]["properties"]["board_updates"] = deepcopy(updates)
         tool["parameters"]["required"].append("board_updates")
     return tools
+
+
+def board_help(report_memory):
+    """Illustrate the input format with a real report, without saving a note."""
+    lines = report_memory["entries"]
+    source = next((line for line in reversed(lines) if len(line["text"]) <= 400), None)
+    return dict(
+        instruction="You choose useful notes. Copy a real report_id; the source quote and author are attached for you.",
+        example_update=(dict(section="clues", note=source["text"], basis="reported",
+                             report_id=source["report_id"]) if source else None),
+        status="Example only; nothing has been added to the board.")
 
 
 class PuzzleBoard:
@@ -66,19 +75,23 @@ class PuzzleBoard:
         for claim in updates:
             if (not isinstance(claim, dict) or set(claim) != set(FIELDS)
                     or any(not isinstance(v, str) or not v.strip() or
-                           len(v) > (400 if k == "quote" else 160) for k, v in claim.items())
+                           len(v) > (800 if k == "note" else 160) for k, v in claim.items())
                     or claim["section"] not in SECTIONS or claim["basis"] not in {"reported", "hypothesis"}):
-                return dict(error="Malformed board claim; use the board_updates schema")
+                return dict(error="Nothing saved: each note needs section, note, basis and report_id.",
+                            expected_fields=list(FIELDS))
             source = next((line for line in report_memory["entries"]
-                           if claim["message_id"] in {line["first_message_id"], line["last_message_id"]}
-                           and claim["quote"] in line["text"]), None)
+                           if claim["report_id"] == line.get("report_id")), None)
             if source is None:
-                return dict(error="Board citation must quote a retained delivered worker report",
-                            message_id=claim["message_id"])
-            pending.append(dict(**claim, author=source["author"], received_step=source["last_received_step"],
+                return dict(error="Nothing saved: unknown report_id. Copy report_id from a retained report_memory entry.",
+                            report_id=claim["report_id"],
+                            available_report_ids=[line["report_id"] for line in report_memory["entries"]][-8:])
+            pending.append(dict(**claim, author=source["author"], quote=source["text"],
+                                first_message_id=source["first_message_id"],
+                                last_message_id=source["last_message_id"],
+                                received_step=source["last_received_step"],
                                 recorded_step=step, unverified=True))
         for entry in pending:
-            key = tuple(entry[k] for k in ("section", "subject", "attribute", "value", "basis", "author"))
+            key = tuple(entry[k] for k in ("section", "note", "basis", "report_id"))
             self.entries.pop(key, None)
             self.entries[key] = entry
             while (len(self.entries) > self.max_entries or
@@ -90,16 +103,9 @@ class PuzzleBoard:
 
     def view(self):
         entries = list(self.entries.values())
-        conflicts = {}
-        for entry in entries:
-            if entry["basis"] == "reported":
-                key = (entry["section"], entry["subject"], entry["attribute"])
-                conflicts.setdefault(key, set()).add(entry["value"])
         return dict(unverified=True, provenance_only=True,
                     retention="Oldest claims evicted at limits; conflicting or successive claims are retained.",
                     evicted_claims=self.evicted, max_entries=self.max_entries,
                     max_characters=self.max_characters,
                     sections={section: deepcopy([e for e in entries if e["section"] == section])
-                              for section in SECTIONS},
-                    differing_claims=[dict(section=k[0], subject=k[1], attribute=k[2], values=sorted(v))
-                                      for k, v in conflicts.items() if len(v) > 1])
+                              for section in SECTIONS})

@@ -16,7 +16,7 @@ from motiverooms.collaboration import ACTIONS, ROOT, CollaborationRuntime, colla
 from motiverooms.engine import AgentState
 from motiverooms.memory import recent_exchanges, validate_history_turns
 from motiverooms.report_memory import ReportMemory
-from motiverooms.puzzle_board import BOARD_PROMPT, PuzzleBoard, board_tools
+from motiverooms.puzzle_board import BOARD_PROMPT, PuzzleBoard, board_help, board_tools
 from motiverooms.orchestration import OrchestratorLimits, TeamPlan, team_room
 from motiverooms.tool_calls import ToolResponse
 
@@ -167,7 +167,7 @@ class CollaborationOrchestrator:
         self.runtime = CollaborationRuntime(self.limits.max_subagents if worker_lifecycle == "bounded" or initial_workers else None,
                                             allow_kill=worker_lifecycle == "dynamic")
         self.conversations = {ROOT: Conversation(client, history_turns,
-                                                snapshot_fields=("report_memory", "puzzle_board", "board_update_feedback"))}
+                                                snapshot_fields=("report_memory", "puzzle_board", "board_update_feedback", "board_help"))}
         self.report_memory = ReportMemory()
         self.puzzle_board = PuzzleBoard() if structured_puzzle_state else None
         self.board_update_feedback = None
@@ -234,7 +234,8 @@ class CollaborationOrchestrator:
                 arguments = dict(arguments)
                 updates = arguments.pop("board_updates", [])
                 self.board_update_feedback = self.puzzle_board.update(
-                    updates, self.report_memory.view(), getattr(getattr(self, "env", None), "env_step", 0))
+                    updates, self.report_memory.view(include_ids=True),
+                    getattr(getattr(self, "env", None), "env_step", 0))
             if name == ROOT and self.worker_lifecycle == "fixed_initial":
                 if call.name == "spawn_agent" and self.plan is not None:
                     raise ActionParseError("Initial roster is fixed; use existing workers")
@@ -311,12 +312,14 @@ class CollaborationOrchestrator:
         self._resolve_wait(ROOT, step)
         mailbox = self.runtime.drain(ROOT)
         self.report_memory.record(mailbox, step)
-        view = dict(**self.public, mailbox=mailbox, report_memory=self.report_memory.view(),
+        view = dict(**self.public, mailbox=mailbox,
+                    report_memory=self.report_memory.view(include_ids=self.puzzle_board is not None),
                     current_assignments={seat: task for seat, task in self.tasks.items()
                                          if self.runtime.agents[ROOT + "/" + seat].status != "killed"}, step=step)
         if self.puzzle_board is not None:
             view["puzzle_board"] = self.puzzle_board.view()
             view["board_update_feedback"] = self.board_update_feedback
+            view["board_help"] = board_help(view["report_memory"])
         if hasattr(self, "env"):
             view["workers"] = [dict(agent_id=a, turns_left=s.turns_left, escaped=s.escaped,
                                     status=self.runtime.agents[ROOT + "/" + a].status)
