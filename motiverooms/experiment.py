@@ -314,6 +314,8 @@ def run_episode(env, policies, *, path=None, metadata=None, max_steps=100,
     config = dict(turn_budget=env.turn_budget, mode=env.mode, shared_escape=env.shared_escape,
                   partner_actions=env.partner_actions, observation_version=env.observation_version,
                   communication=env.communication)
+    if env.partner_awareness != "explicit":
+        config["partner_awareness"] = env.partner_awareness
     if env.coordination:
         config["coordination"] = True
     if not env.worker_broadcast:

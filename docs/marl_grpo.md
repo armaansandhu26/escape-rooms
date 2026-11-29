@@ -22,6 +22,61 @@ opened locks) remain visible as room state.
 
 ## Run
 
+### Structured puzzle-state diagnostic
+
+Use `structured_puzzle_state: true` to give root a persistent puzzle board with
+clue, lock, prerequisite/item-holder and exit claims. Root updates it through
+`board_updates` on existing collaboration calls, so maintenance requires no
+additional model call. Updates still consume generated tokens within the normal
+completion limit; start with small batches. Current assignments and public worker
+lifecycle status remain separate from evidence of physical execution.
+
+Each claim must cite a delivered worker report by message ID and exact quotation.
+The board checks citation provenance, not semantic correctness or truth. Entries
+retain their reporting worker, quotation, age and reported/hypothesis distinction.
+Different values remain visible rather than overwriting each other. It never
+reads private worker observations, engine state or tool results behind root's back.
+Root must relay useful information to workers explicitly. Like existing root
+context, the board may be included if root explicitly chooses `fork_turns: all`.
+Malformed updates produce feedback without blocking the collaboration action.
+The board is bounded to 64 claims and 16,000 characters of claim content, with
+visible eviction counts; its snapshot appears only in the newest conversation view.
+
+First run a fresh-policy evaluation at the original 80-call cap. The diagnostic
+config retains four rooms, writing, dynamic workers, temperature 0.5 and the
+256-token completion cap, and selects one episode on development seed 2000100.
+These commands belong inside your GPU allocation, from the repository root:
+
+```bash
+.venv/bin/python scripts/train_grpo.py --config config/eval_grpo_puzzle_board.yaml --eval-only --dry-run
+CUDA_VISIBLE_DEVICES=0 .venv/bin/python -u scripts/train_grpo.py \
+  --config config/eval_grpo_puzzle_board.yaml --eval-only \
+  --output runs/puzzle_board_eval_80
+
+# Matched control: same seeds and settings, board disabled, separate output.
+CUDA_VISIBLE_DEVICES=0 .venv/bin/python -u scripts/train_grpo.py \
+  --config config/eval_grpo_puzzle_board.yaml --eval-only --no-puzzle-board \
+  --output runs/puzzle_board_control_80
+```
+
+`--eval-only` initializes the base with a fresh adapter and performs no optimizer
+step, training group, checkpoint save or adapter save. It cannot combine with
+`--resume` or `--smoke`. Outputs include resolved config, runtime, evaluation
+summary and replayable episode JSONL with model requests and actual tool results.
+The episode summary also includes the final board. Inspect both board adoption
+and evidence quality: an empty board means the model did not populate it; a cited
+claim is still not a verified physical outcome. Compare safe opens from tool
+results, rejected-code retries, duplicate assignments, calls by role and escapes.
+Matched seeds improve comparability but concurrent worker scheduling means this
+is not guaranteed to be an identical random draw sequence.
+
+Use fresh output directories on reruns. One paired episode is a diagnostic, not
+evidence of a reliable success rate. Expand to multiple development rooms and
+repeats if useful progress appears, before launching more GRPO. For subsequent
+training, copy the medium config to a fresh config/output and set
+`structured_puzzle_state: true`; leave `save_episode_logs: true`. Changing this
+protocol is incompatible with resuming an old board-disabled checkpoint.
+
 ### Medium shared-policy run (2026-11-27)
 
 The trainer loads **one base model and one trainable LoRA**, used by `/root`
@@ -66,6 +121,30 @@ Training history and evaluation records retain per-episode `physical_objects`
 metrics and `object_events`, including written text, writers, readers and first
 cross-agent exposures. These establish what was written/read; they do not
 automatically infer communication intent or whether a note improved performance.
+
+`save_episode_logs: true` in the medium config also saves the full replayable
+event stream for every training and evaluation episode. Model-call records
+include the exact instructions, message history, available tools, generated
+text and tool calls. Event records include observations, tool results, physical
+actions, worker creation/retirement, messages, writing events and final state.
+Only events that actually occur are present. Requests reflect each role's
+bounded conversation context; the episode log retains the entire sequence.
+
+Logs live under `episodes/train/step_00001/rollout_000.jsonl` and
+`episodes/eval/round_000_step_00000/room_SEED/rollout_000.jsonl` inside the run
+directory. Each episode summary has an `episode_log` path relative to that
+directory. Step directories use one-based completed-group numbers; baseline
+evaluation uses step zero. Resuming into a new directory continues the global
+step numbers. Each log is flushed as events are emitted and existing files are
+never overwritten. Full histories increase disk usage. The CPU `--smoke` mode
+does not write episode logs.
+
+Verify/replay an episode without loading model weights:
+
+```bash
+.venv/bin/python scripts/replay_rollout.py \
+  runs/grpo_medium_4room_writing_20261127/episodes/train/step_00001/rollout_000.jsonl
+```
 
 The shared model-call cap remains 80. This has not been calibrated for four
 rooms: inspect frozen baseline call-cap hits before interpreting training.

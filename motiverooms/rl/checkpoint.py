@@ -35,6 +35,8 @@ def read_checkpoint(path, config):
     # JSON normalization makes YAML lists and dataclass tuples comparable.
     current = json.loads(json.dumps(asdict(config)))
     saved = json.loads(json.dumps(state["config"]))
+    # Checkpoints predating the optional board used the disabled behavior.
+    saved.setdefault("structured_puzzle_state", False)
     changed = [key for key in current if key not in {"steps", "output"} and current[key] != saved.get(key)]
     if changed:
         raise ValueError("Resume config differs from checkpoint: " + ", ".join(sorted(changed)))

@@ -39,3 +39,4 @@ eval_interval: 5
 sampling_seed: 42
 steps: 10
 output: runs/grpo_medium_4room_writing_20261127
+save_episode_logs: true

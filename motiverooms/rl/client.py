@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from copy import deepcopy
 from threading import Lock
 from time import perf_counter
 from typing import Protocol
@@ -52,6 +53,7 @@ class RoleClient:
     calls: list[dict] = field(default_factory=list)
     traces: list[GenerationTrace] = field(default_factory=list)
     budget: ModelCallBudget | None = None
+    record_requests: bool = False
 
     def complete_tools(self, *, instructions: str, input_items: list[dict],
                        tools: list[dict]) -> ToolResponse:
@@ -70,6 +72,10 @@ class RoleClient:
             tools=tools, required=required,
         )
         record.setdefault("latency_seconds", perf_counter() - started)
+        record["policy_role"] = self.role
+        if self.record_requests:
+            record["request"] = deepcopy(dict(instructions=instructions, input_items=input_items,
+                                               tools=tools, required=required))
         self.calls.append(record)
         self.traces.append(trace)
         return response

@@ -18,6 +18,7 @@ from scripts.train_grpo import main
     ({"max_model_calls": True}, "max_model_calls"),
     ({"eval_repeats": 0}, "eval_repeats"),
     ({"writing_station": "true"}, "writing_station"),
+    ({"save_episode_logs": "true"}, "save_episode_logs"),
     ({"writing_station": True, "room": "fixed.yaml"}, "writing_station"),
     ({"max_subagents": None}, "max_subagents"),
     ({"writing_station": True, "num_rooms": 2}, "writing_station"),
@@ -55,6 +56,7 @@ def test_medium_config_generates_disjoint_training_and_development_rooms():
     assert config.min_subagents == 1
     assert config.max_subagents is None
     assert config.group_size == 8
+    assert config.save_episode_logs is True
     trainer = GRPOTrainer(ScriptedLanguageModel(), config)
     training_seeds = {config.training_seed(step) for step in range(config.steps)}
     assert not training_seeds & set(config.eval_seeds)

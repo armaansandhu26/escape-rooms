@@ -37,6 +37,10 @@ def parse_args(argv=None):
                         help="Validate config and check CUDA/training dependencies without loading weights.")
     parser.add_argument("--smoke", action="store_true",
                         help="One CPU group with scripted tool responses; no model weights.")
+    parser.add_argument("--eval-only", action="store_true",
+                        help="Evaluate the initial policy only; no optimizer, training or adapter saves.")
+    parser.add_argument("--no-puzzle-board", action="store_true",
+                        help="Disable structured puzzle state for a matched control evaluation.")
     return parser.parse_args(argv)
 
 
@@ -65,6 +69,8 @@ def smoke_backend():
 def main(argv=None) -> int:
     args = parse_args(argv)
     config = load_train_config(args.config)
+    if args.no_puzzle_board:
+        config.structured_puzzle_state = False
     if args.output:
         config.output = str(args.output)
     if args.steps is not None:
@@ -75,6 +81,8 @@ def main(argv=None) -> int:
         config.seeds = (args.seed,)
         config.seed_strategy = "cycle"
     config.validate()
+    if args.eval_only and (args.resume or args.smoke or not config.eval_seeds or config.room):
+        raise ValueError("--eval-only requires generated eval rooms and cannot combine with --resume or --smoke")
     print("GRPO / LoRA training")
     print(f"  model: {config.model_id}")
     print("  weights: one shared base + one shared LoRA for /root and all workers")
@@ -99,6 +107,7 @@ def main(argv=None) -> int:
         config.group_size = min(config.group_size, 2)
         config.max_steps = 2
         config.writing_station = False
+        config.save_episode_logs = False
         config.room = str(ROOT / "rooms/examples/shared_mat.yaml")
         trainer = GRPOTrainer(smoke_backend(), config)
         room = trainer.load_room(config.seeds[0])
@@ -129,13 +138,14 @@ def main(argv=None) -> int:
     except TrainExtraError as error:
         print(error, file=sys.stderr)
         return 1
-    optimizer = torch.optim.AdamW(model.trainable_parameters(), lr=config.learning_rate)
+    optimizer = None if args.eval_only else torch.optim.AdamW(model.trainable_parameters(), lr=config.learning_rate)
     start_step = 0
     if resumed is not None:
         restore_checkpoint(resumed, model, optimizer)
         start_step = resumed["next_step"]
         print(f"  resumed {start_step} completed steps; continuing to {config.steps}", flush=True)
     trainer = GRPOTrainer(model, config, optimizer=optimizer)
+    trainer.completed_groups = start_step
     output.mkdir(parents=True, exist_ok=True)
     (output / "config.json").write_text(json.dumps(asdict(config), indent=2) + "\n")
     from importlib import metadata
@@ -147,6 +157,7 @@ def main(argv=None) -> int:
         except metadata.PackageNotFoundError:
             versions[name] = None
     runtime = dict(python=sys.version, platform=platform.platform(), cuda=torch.version.cuda,
+                   eval_only=args.eval_only,
                    packages=versions, policy_sharing="one_base_one_lora_all_roles",
                    resumed_from=str(args.resume.resolve()) if args.resume else None,
                    completed_steps_at_start=start_step)
@@ -170,6 +181,9 @@ def main(argv=None) -> int:
         if any(reason in {"policy_error", "api_error"} for reason in metrics.get("reasons", [])):
             raise RuntimeError("Evaluation rollout error: inspect evaluation.jsonl before training")
 
+    if args.eval_only:
+        evaluate(-1)
+        return 0
     if config.eval_interval:
         evaluate(start_step - 1)
     for step in range(start_step, config.steps):

@@ -16,6 +16,7 @@ from motiverooms.collaboration import ACTIONS, ROOT, CollaborationRuntime, colla
 from motiverooms.engine import AgentState
 from motiverooms.memory import recent_exchanges, validate_history_turns
 from motiverooms.report_memory import ReportMemory
+from motiverooms.puzzle_board import BOARD_PROMPT, PuzzleBoard, board_tools
 from motiverooms.orchestration import OrchestratorLimits, TeamPlan, team_room
 from motiverooms.tool_calls import ToolResponse
 
@@ -145,7 +146,9 @@ class CollaborationOrchestrator:
 
     def __init__(self, client, limits=None, *, history_turns=3, observe_team_chat=False,
                  check_in_interval=5, context_version="v6", max_scheduler_rounds=128, worker_lifecycle="bounded",
-                 initial_workers=None):
+                 initial_workers=None, structured_puzzle_state=False):
+        if type(structured_puzzle_state) is not bool:
+            raise ValueError("structured_puzzle_state must be a boolean")
         if observe_team_chat:
             raise ValueError("V6 allows communication only through root")
         if type(max_scheduler_rounds) is not int or max_scheduler_rounds < 1:
@@ -163,8 +166,11 @@ class CollaborationOrchestrator:
         self.initial_workers = initial_workers
         self.runtime = CollaborationRuntime(self.limits.max_subagents if worker_lifecycle == "bounded" or initial_workers else None,
                                             allow_kill=worker_lifecycle == "dynamic")
-        self.conversations = {ROOT: Conversation(client, history_turns, snapshot_fields=("report_memory",))}
+        self.conversations = {ROOT: Conversation(client, history_turns,
+                                                snapshot_fields=("report_memory", "puzzle_board", "board_update_feedback"))}
         self.report_memory = ReportMemory()
+        self.puzzle_board = PuzzleBoard() if structured_puzzle_state else None
+        self.board_update_feedback = None
         self.events = []
         self.tasks = {}
         self.plan = None
@@ -222,6 +228,13 @@ class CollaborationOrchestrator:
     def _execute(self, name, call):
         try:
             arguments = call.json_arguments()
+            if name == ROOT and self.puzzle_board is not None and isinstance(arguments, dict):
+                # This metadata belongs to root's memory, not to the shared runtime
+                # or workers. A bad board update must not block useful collaboration.
+                arguments = dict(arguments)
+                updates = arguments.pop("board_updates", [])
+                self.board_update_feedback = self.puzzle_board.update(
+                    updates, self.report_memory.view(), getattr(getattr(self, "env", None), "env_step", 0))
             if name == ROOT and self.worker_lifecycle == "fixed_initial":
                 if call.name == "spawn_agent" and self.plan is not None:
                     raise ActionParseError("Initial roster is fixed; use existing workers")
@@ -301,6 +314,9 @@ class CollaborationOrchestrator:
         view = dict(**self.public, mailbox=mailbox, report_memory=self.report_memory.view(),
                     current_assignments={seat: task for seat, task in self.tasks.items()
                                          if self.runtime.agents[ROOT + "/" + seat].status != "killed"}, step=step)
+        if self.puzzle_board is not None:
+            view["puzzle_board"] = self.puzzle_board.view()
+            view["board_update_feedback"] = self.board_update_feedback
         if hasattr(self, "env"):
             view["workers"] = [dict(agent_id=a, turns_left=s.turns_left, escaped=s.escaped,
                                     status=self.runtime.agents[ROOT + "/" + a].status)
@@ -309,6 +325,8 @@ class CollaborationOrchestrator:
             view["continuation_feedback"] = self._continuation_feedback
             self._continuation_feedback = None
         prompt = ROOT_PROMPT
+        if self.puzzle_board is not None:
+            prompt += BOARD_PROMPT
         if self.public.get("reward_mode") == "binary":
             prompt += (
                 "\nSCORING: Failed escapes score 0 for everyone. If the exit opens, "
@@ -333,6 +351,8 @@ class CollaborationOrchestrator:
         tools = collaboration_tools(allow_kill=self.worker_lifecycle == "dynamic")
         if self.worker_lifecycle != "bounded" and self.initial_workers is None:
             tools[0]["description"] = "Root only: create and activate one worker. No numeric worker cap; shared API/token budgets apply."
+        if self.puzzle_board is not None:
+            tools = board_tools(tools)
         response = self.conversations[ROOT].response(prompt, view, tools)
         if not response.calls:
             text = self._final_text_or_recover(ROOT, response, step)

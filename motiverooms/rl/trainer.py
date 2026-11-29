@@ -56,6 +56,8 @@ class GRPOConfig:
     sampling_seed: int = 42
     steps: int = 20
     output: str = "runs/grpo_qwen"
+    save_episode_logs: bool = False
+    structured_puzzle_state: bool = False
     room: str | None = None
     binary_step_penalty: float = DEFAULT_BINARY_STEP_PENALTY
 
@@ -83,7 +85,7 @@ class GRPOConfig:
             raise ValueError("clip_eps must be in [0, 1)")
         if self.lora_dropout != 0:
             raise ValueError("lora_dropout must be zero for consistent policy scoring")
-        for name in ("load_in_4bit", "worker_broadcast", "writing_station"):
+        for name in ("load_in_4bit", "worker_broadcast", "writing_station", "save_episode_logs", "structured_puzzle_state"):
             if type(getattr(self, name)) is not bool:
                 raise ValueError(f"{name} must be a boolean")
         if self.mode != "binary" or self.room_source != "exploration":
@@ -179,11 +181,14 @@ class GRPOTrainer:
         self.backend = backend
         self.config = config or GRPOConfig()
         self.optimizer = optimizer
-        self.root_client = RoleClient(backend, "/root")
+        self.root_client = RoleClient(backend, "/root", record_requests=self.config.save_episode_logs)
         self._room_budgets = {}
+        self.completed_groups = 0
+        self._evaluation_round = 0
 
     def worker_client(self, agent: str) -> RoleClient:
-        return RoleClient(self.backend, agent, budget=self.root_client.budget)
+        return RoleClient(self.backend, agent, budget=self.root_client.budget,
+                          record_requests=self.config.save_episode_logs)
 
     def load_room(self, seed: int):
         if self.config.room:
@@ -233,6 +238,7 @@ class GRPOTrainer:
             self.root_client,
             config.orchestrator_limits(),
             worker_lifecycle=config.worker_lifecycle, initial_workers=config.initial_workers,
+            structured_puzzle_state=config.structured_puzzle_state,
         )
         result = run_orchestrated_episode(
             room, controller, worker_factory, path=path,
@@ -268,11 +274,25 @@ class GRPOTrainer:
                           workers_created=len(clients),
                           model_calls=len(traces),
                           calls_by_role={role: sum(t.role == role for t in traces)
-                                         for role in sorted({t.role for t in traces})}),
+                                         for role in sorted({t.role for t in traces})},
+                          **({"puzzle_board": controller.puzzle_board.view()}
+                             if controller.puzzle_board is not None else {})),
         )
 
     def group_rollouts(self, room) -> list[EpisodeRollout]:
-        return [self.rollout(room) for _ in range(self.config.group_size)]
+        rollouts = [self._logged_rollout(
+            room, Path("episodes") / "train" / f"step_{self.completed_groups + 1:05d}" / f"rollout_{i:03d}.jsonl",
+        ) for i in range(self.config.group_size)]
+        self.completed_groups += 1
+        return rollouts
+
+    def _logged_rollout(self, room, relative_path):
+        if not self.config.save_episode_logs:
+            return self.rollout(room)
+        item = self.rollout(room, path=Path(self.config.output) / relative_path)
+        # Paths are relative to the run directory so copied artifacts remain usable.
+        item.metadata["episode_log"] = relative_path.as_posix()
+        return item
 
     def evaluate(self) -> dict:
         """Evaluate fresh episodes on separate puzzle seeds without an update."""
@@ -283,9 +303,15 @@ class GRPOTrainer:
             raise ValueError("eval_seeds must be nonempty and disjoint from training seeds")
         records = []
         rollouts = []
+        evaluation_round = self._evaluation_round
+        self._evaluation_round += 1
         for seed in self.config.eval_seeds:
             for repeat in range(self.config.eval_repeats):
-                item = self.rollout(self.load_room(seed))
+                item = self._logged_rollout(
+                    self.load_room(seed), Path("episodes") / "eval" /
+                    f"round_{evaluation_round:03d}_step_{self.completed_groups:05d}" /
+                    f"room_{seed}" / f"rollout_{repeat:03d}.jsonl",
+                )
                 rollouts.append(item)
                 records.append(dict(seed=seed, repeat=repeat, reward=item.reward,
                                     success=item.success, steps=item.steps, reason=item.reason,
