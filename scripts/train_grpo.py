@@ -41,7 +41,20 @@ def parse_args(argv=None):
                         help="Evaluate the initial policy only; no optimizer, training or adapter saves.")
     parser.add_argument("--no-puzzle-board", action="store_true",
                         help="Disable structured puzzle state for a matched control evaluation.")
-    return parser.parse_args(argv)
+    parser.add_argument("--rollout-only", action="store_true",
+                        help="Sample configured groups without training.")
+    parser.add_argument("--structured-summary", action="store_true",
+                        help="Add a structured summary of worker reports to the orchestrator input.")
+    parser.add_argument("--adapter", type=Path,
+                        help="Load a saved LoRA adapter for --rollout-only.")
+    args = parser.parse_args(argv)
+    if args.adapter is not None:
+        if args.smoke or not (args.rollout_only or args.eval_only):
+            parser.error("--adapter requires --rollout-only or --eval-only without --smoke")
+        args.adapter = args.adapter.resolve()
+        if not (args.adapter / "adapter_config.json").is_file():
+            parser.error(f"No adapter_config.json in {args.adapter}")
+    return args
 
 
 def smoke_backend():
@@ -80,6 +93,8 @@ def main(argv=None) -> int:
     if args.seed is not None:
         config.seeds = (args.seed,)
         config.seed_strategy = "cycle"
+    if args.structured_summary:
+        config.structured_summary = True
     config.validate()
     if args.eval_only and (args.resume or args.smoke or not config.eval_seeds or config.room):
         raise ValueError("--eval-only requires generated eval rooms and cannot combine with --resume or --smoke")
@@ -130,17 +145,23 @@ def main(argv=None) -> int:
         torch.manual_seed(config.sampling_seed)
         from motiverooms.rl.checkpoint import read_checkpoint, restore_checkpoint, save_checkpoint
         resumed = read_checkpoint(args.resume, config) if args.resume else None
-        model = QwenLoRAModel(QwenLoRASettings(
+        settings = QwenLoRASettings(
             model_id=config.model_id, lora_rank=config.lora_rank, lora_alpha=config.lora_alpha,
             lora_dropout=config.lora_dropout, max_new_tokens=config.max_new_tokens,
             temperature=config.temperature, load_in_4bit=config.load_in_4bit,
-        ))
+        )
+        model = (QwenLoRAModel(settings) if args.adapter is None
+                 else QwenLoRAModel(settings, adapter_path=args.adapter))
     except TrainExtraError as error:
         print(error, file=sys.stderr)
         return 1
-    optimizer = None if args.eval_only else torch.optim.AdamW(model.trainable_parameters(), lr=config.learning_rate)
+    optimizer = None if (args.eval_only or args.rollout_only) else torch.optim.AdamW(
+        model.trainable_parameters(), lr=config.learning_rate,
+    )
     start_step = 0
     if resumed is not None:
+        if args.rollout_only:
+            raise ValueError("--resume cannot be combined with --rollout-only")
         restore_checkpoint(resumed, model, optimizer)
         start_step = resumed["next_step"]
         print(f"  resumed {start_step} completed steps; continuing to {config.steps}", flush=True)
@@ -148,6 +169,16 @@ def main(argv=None) -> int:
     trainer.completed_groups = start_step
     output.mkdir(parents=True, exist_ok=True)
     (output / "config.json").write_text(json.dumps(asdict(config), indent=2) + "\n")
+    from motiverooms.experiment import revision
+    source_revision = revision()
+    config_path = Path(args.config)
+    if config_path.is_file():
+        import hashlib
+        source_revision["config_path"] = str(config_path.relative_to(ROOT) if config_path.is_relative_to(ROOT) else config_path)
+        source_revision["config_sha256"] = hashlib.sha256(config_path.read_bytes()).hexdigest()
+    (output / "source_revision.json").write_text(json.dumps(source_revision, indent=2) + "\n")
+    print(f"  source: commit={source_revision.get('commit')} dirty={source_revision.get('dirty')} "
+          f"tree={source_revision.get('source_sha256')}", flush=True)
     from importlib import metadata
     import platform
     versions = {}
@@ -161,7 +192,36 @@ def main(argv=None) -> int:
                    packages=versions, policy_sharing="one_base_one_lora_all_roles",
                    resumed_from=str(args.resume.resolve()) if args.resume else None,
                    completed_steps_at_start=start_step)
+    if args.adapter is not None:
+        runtime["adapter"] = str(args.adapter)
+        print(f"  adapter: {args.adapter}", flush=True)
     (output / "runtime.json").write_text(json.dumps(runtime, indent=2) + "\n")
+    print("  model loaded; beginning rollouts", flush=True)
+
+    if args.rollout_only:
+        label = "adapter" if args.adapter is not None else "baseline"
+        with (output / f"{label}.jsonl").open("w", encoding="utf-8", buffering=1) as handle:
+            for group in range(config.steps):
+                seed = config.training_seed(group)
+                print(f"  {label} group {group + 1}/{config.steps}: puzzle seed={seed}", flush=True)
+                room = trainer.load_room(seed)
+                for episode in range(config.group_size):
+                    sampling = None
+                    if config.rollout_sampling_seeds:
+                        sampling = config.rollout_sampling_seeds[episode]
+                        random.seed(sampling)
+                        torch.manual_seed(sampling)
+                    rollout = trainer.rollout(room)
+                    record = dict(group=group, seed=seed, episode=episode,
+                                  reward=rollout.reward, success=rollout.success, steps=rollout.steps,
+                                  reason=rollout.reason, model_calls=len(rollout.traces))
+                    if sampling is not None:
+                        record["sampling_seed"] = sampling
+                    handle.write(json.dumps(record) + "\n")
+                    print(f"  {label} episode {episode + 1}/{config.group_size}: "
+                          f"reward={rollout.reward:.3f} steps={rollout.steps} "
+                          f"calls={len(rollout.traces)} reason={rollout.reason}", flush=True)
+        return 0
 
     def evaluate(step):
         # Evaluation must not change the training sampler's random stream.
@@ -185,14 +245,19 @@ def main(argv=None) -> int:
         evaluate(-1)
         return 0
     if config.eval_interval:
+        print(f"  pre-training eval: {len(config.eval_seeds)} seeds", flush=True)
         evaluate(start_step - 1)
     for step in range(start_step, config.steps):
         started = perf_counter()
-        if torch.cuda.is_available():
-            torch.cuda.reset_peak_memory_stats()
         seed = config.training_seed(step)
+        print(f"  GRPO step {step + 1}/{config.steps}: puzzle seed={seed}", flush=True)
         room = trainer.load_room(seed)
+        if model.device.type == "cuda":
+            torch.cuda.reset_peak_memory_stats(model.device)
         metrics = trainer.train_step(room)
+        if model.device.type == "cuda":
+            metrics["peak_cuda_allocated_bytes"] = torch.cuda.max_memory_allocated(model.device)
+            metrics["peak_cuda_reserved_bytes"] = torch.cuda.max_memory_reserved(model.device)
         metrics["step"] = step
         metrics["seed"] = seed
         metrics["wall_seconds"] = perf_counter() - started
@@ -214,7 +279,9 @@ def main(argv=None) -> int:
         if (step + 1) % 5 == 0 or step + 1 == config.steps:
             save_checkpoint(output / f"checkpoint_step_{step + 1}.pt", model, optimizer, config, step + 1)
         if config.eval_interval and ((step + 1) % config.eval_interval == 0 or step + 1 == config.steps):
+            print(f"  post-step eval: {len(config.eval_seeds)} seeds", flush=True)
             evaluate(step)
+    print("  saving final adapter", flush=True)
     model.model.save_pretrained(output / "adapter_final")
     model.tokenizer.save_pretrained(output / "adapter_final")
     return 0

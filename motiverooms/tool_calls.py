@@ -185,7 +185,7 @@ class ToolResponse:
                      for item in self.output if item.get("type") == "function_call")
 
     def single_call(self) -> ToolCall:
-        if self.status not in {None, "completed"}:
+        if self.status not in {None, "completed", "max_tokens"}:
             raise ActionParseError(f"Tool response did not complete: {self.status}")
         calls = self.calls
         if len(calls) != 1 or not isinstance(calls[0].call_id, str) or not calls[0].call_id:

@@ -1,0 +1,38 @@
+# Short GPU run: v6 orchestrator with dynamic roster (spawn + kill_agent).
+# Root chooses initial team size (>= min_subagents); no fixed initial_workers.
+model_id: Qwen/Qwen3.5-9B
+mode: binary
+binary_step_penalty: 0.002
+partner_awareness: hidden
+worker_lifecycle: dynamic
+initial_workers: null
+min_subagents: 1
+max_subagents: 4
+communication: enabled
+worker_broadcast: false
+shared_escape: together
+observation_version: v3
+room_source: exploration
+exploration_version: 6
+num_rooms: 3
+turn_budget: null
+max_steps: null
+group_size: 2
+learning_rate: 1.0e-5
+kl_coef: 0.04
+clip_eps: 0.2
+max_grad_norm: 1.0
+lora_rank: 16
+lora_alpha: 32
+lora_dropout: 0.0
+load_in_4bit: false
+max_new_tokens: 256
+temperature: 0.8
+seeds: [42, 57, 91]
+seed_strategy: fresh
+train_seed_start: 1000000
+eval_seeds: []
+eval_interval: 0
+sampling_seed: 42
+steps: 5
+output: runs/grpo_dynamic_short

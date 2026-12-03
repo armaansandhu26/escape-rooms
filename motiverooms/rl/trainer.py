@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from threading import Lock
 import math
 
 from motiverooms.exploration_generator import generate_exploration_episode
@@ -14,6 +15,12 @@ from motiverooms.rl.algorithm import group_advantages, token_grpo_loss
 from motiverooms.rl.client import LanguageModel, ModelCallBudget, RoleClient
 from motiverooms.rl.traces import EpisodeRollout, GenerationTrace
 from motiverooms.schema import load_room
+from motiverooms.telemetry import BudgetExceeded
+
+
+def log_progress(message: str) -> None:
+    """Line-buffered status for long-running GPU rollouts."""
+    print(message, flush=True)
 
 
 @dataclass
@@ -54,12 +61,17 @@ class GRPOConfig:
     eval_interval: int = 0
     eval_repeats: int = 1
     sampling_seed: int = 42
+    rollout_sampling_seeds: tuple[int, ...] = ()
     steps: int = 20
     output: str = "runs/grpo_qwen"
     save_episode_logs: bool = False
     structured_puzzle_state: bool = False
     room: str | None = None
     binary_step_penalty: float = DEFAULT_BINARY_STEP_PENALTY
+    log_completion_chars: int = 0
+    save_episode_transcripts: bool = False
+    scripted_team_spawn: bool = False
+    structured_summary: bool = False
 
     def validate(self) -> None:
         """Check run settings before any model weights are downloaded."""
@@ -85,9 +97,13 @@ class GRPOConfig:
             raise ValueError("clip_eps must be in [0, 1)")
         if self.lora_dropout != 0:
             raise ValueError("lora_dropout must be zero for consistent policy scoring")
-        for name in ("load_in_4bit", "worker_broadcast", "writing_station", "save_episode_logs", "structured_puzzle_state"):
+        for name in ("load_in_4bit", "worker_broadcast", "writing_station", "save_episode_logs",
+                     "structured_puzzle_state", "save_episode_transcripts", "scripted_team_spawn",
+                     "structured_summary"):
             if type(getattr(self, name)) is not bool:
                 raise ValueError(f"{name} must be a boolean")
+        if type(self.log_completion_chars) is not int or self.log_completion_chars < 0:
+            raise ValueError("log_completion_chars must be a nonnegative integer")
         if self.mode != "binary" or self.room_source != "exploration":
             raise ValueError("This trainer supports mode=binary and room_source=exploration")
         if type(self.exploration_version) is not int or self.exploration_version not in (1, 2, 3, 4, 5, 6):
@@ -110,6 +126,12 @@ class GRPOConfig:
                 raise ValueError(f"{name} must be one of {sorted(choices)}")
         if type(self.sampling_seed) is not int or not 0 <= self.sampling_seed < 2**63 - 1:
             raise ValueError("sampling_seed must be a nonnegative integer below 2**63 - 1")
+        if not isinstance(self.rollout_sampling_seeds, (list, tuple)) or any(
+            type(seed) is not int or not 0 <= seed < 2**63 - 1 for seed in self.rollout_sampling_seeds
+        ):
+            raise ValueError("rollout_sampling_seeds must be a sequence of nonnegative integers below 2**63 - 1")
+        if self.rollout_sampling_seeds and len(self.rollout_sampling_seeds) != self.group_size:
+            raise ValueError("rollout_sampling_seeds must have one seed per rollout in a group")
         for name in ("seeds", "eval_seeds"):
             values = getattr(self, name)
             if not isinstance(values, (list, tuple)) or any(type(v) is not int for v in values):
@@ -181,14 +203,25 @@ class GRPOTrainer:
         self.backend = backend
         self.config = config or GRPOConfig()
         self.optimizer = optimizer
-        self.root_client = RoleClient(backend, "/root", record_requests=self.config.save_episode_logs)
+        chars = self.config.log_completion_chars
+        record = self.config.save_episode_logs
+        self.root_client = RoleClient(
+            backend, "/root", log_completion_chars=chars, require_tools=True,
+            record_requests=record,
+        )
         self._room_budgets = {}
         self.completed_groups = 0
         self._evaluation_round = 0
+        self._episode_serial = 0
 
     def worker_client(self, agent: str) -> RoleClient:
-        return RoleClient(self.backend, agent, budget=self.root_client.budget,
-                          record_requests=self.config.save_episode_logs)
+        return RoleClient(
+            self.backend, agent,
+            log_completion_chars=self.config.log_completion_chars,
+            require_tools=True,
+            budget=self.root_client.budget,
+            record_requests=self.config.save_episode_logs,
+        )
 
     def load_room(self, seed: int):
         if self.config.room:
@@ -209,6 +242,7 @@ class GRPOTrainer:
 
     def rollout(self, room, *, path=None) -> EpisodeRollout:
         from motiverooms.collaboration_runner import CollaborationOrchestrator
+        from motiverooms.rl.spawn_client import HybridSpawnClient
 
         reset = getattr(self.backend, "reset", None)
         if callable(reset):
@@ -219,9 +253,29 @@ class GRPOTrainer:
         self.root_client.budget = (ModelCallBudget(config.max_model_calls)
                                    if config.max_model_calls is not None else None)
         clients = {}
+        remaining_calls = config.max_model_calls
+        call_lock = Lock()
+
+        def reserve_completion():
+            nonlocal remaining_calls
+            with call_lock:
+                if remaining_calls == 0:
+                    raise BudgetExceeded("Episode model call budget reached")
+                remaining_calls -= 1
+
+        before_completion = reserve_completion if remaining_calls is not None else None
+        self.root_client.before_completion = before_completion
+        root_for_orchestrator = (
+            HybridSpawnClient(self.root_client, scripted_team_spawn=config.scripted_team_spawn)
+            if config.scripted_team_spawn
+            else self.root_client
+        )
+        if config.scripted_team_spawn:
+            root_for_orchestrator.reset()
 
         def worker_factory(agent, env, assignment=""):
             client = self.worker_client(agent)
+            client.before_completion = before_completion
             clients[agent] = client
             return LLMAgentPolicy(
                 agent=agent, client=client, framing=config.mode, mode=config.mode,
@@ -235,14 +289,23 @@ class GRPOTrainer:
             )
 
         controller = CollaborationOrchestrator(
-            self.root_client,
+            root_for_orchestrator,
             config.orchestrator_limits(),
             worker_lifecycle=config.worker_lifecycle, initial_workers=config.initial_workers,
             structured_puzzle_state=config.structured_puzzle_state,
+            structured_summary=config.structured_summary,
         )
+        budget = self.room_budget(room)
+        log_progress(f"    episode start room={room.id} turn_budget={budget}")
+        if path is None and self.config.save_episode_transcripts:
+            episode_dir = Path(self.config.output) / "episodes"
+            episode_dir.mkdir(parents=True, exist_ok=True)
+            path = episode_dir / f"ep_{self._episode_serial:05d}.jsonl"
+            self._episode_serial += 1
+            log_progress(f"    episode transcript: {path}")
         result = run_orchestrated_episode(
             room, controller, worker_factory, path=path,
-            turn_budget=self.room_budget(room), max_steps=config.max_steps,
+            turn_budget=budget, max_steps=config.max_steps,
             mode=config.mode, shared_escape=config.shared_escape,
             partner_actions="private", partner_awareness=config.partner_awareness,
             observation_version=config.observation_version,
@@ -268,7 +331,10 @@ class GRPOTrainer:
             traces=traces, reward=reward, success=success,
             steps=(result.get("end") or {}).get("state", {}).get("env_step", 0),
             reason=(result.get("end") or {}).get("reason", "unknown"),
-            metadata=dict(rewards=(result.get("end") or {}).get("rewards", {}),
+            metadata=dict(
+                          error_type=(result.get("end") or {}).get("error_type"),
+                          error_message=(result.get("end") or {}).get("error_message"),
+                          rewards=(result.get("end") or {}).get("rewards", {}),
                           physical_objects=(result.get("metrics") or {}).get("physical_objects", {}),
                           object_events=list(engine.object_events) if engine is not None else [],
                           workers_created=len(clients),
@@ -280,9 +346,21 @@ class GRPOTrainer:
         )
 
     def group_rollouts(self, room) -> list[EpisodeRollout]:
-        rollouts = [self._logged_rollout(
-            room, Path("episodes") / "train" / f"step_{self.completed_groups + 1:05d}" / f"rollout_{i:03d}.jsonl",
-        ) for i in range(self.config.group_size)]
+        rollouts: list[EpisodeRollout] = []
+        total = self.config.group_size
+        step_index = self.completed_groups + 1
+        for index in range(total):
+            log_progress(f"  rollout {index + 1}/{total}: collecting episode")
+            item = self._logged_rollout(
+                room,
+                Path("episodes") / "train" / f"step_{step_index:05d}" / f"rollout_{index:03d}.jsonl",
+            )
+            log_progress(
+                f"  rollout {index + 1}/{total}: done reward={item.reward:.3f} "
+                f"success={item.success} env_steps={item.steps} traces={len(item.traces)} "
+                f"reason={item.reason}"
+            )
+            rollouts.append(item)
         self.completed_groups += 1
         return rollouts
 
@@ -290,7 +368,6 @@ class GRPOTrainer:
         if not self.config.save_episode_logs:
             return self.rollout(room)
         item = self.rollout(room, path=Path(self.config.output) / relative_path)
-        # Paths are relative to the run directory so copied artifacts remain usable.
         item.metadata["episode_log"] = relative_path.as_posix()
         return item
 
@@ -307,6 +384,9 @@ class GRPOTrainer:
         self._evaluation_round += 1
         for seed in self.config.eval_seeds:
             for repeat in range(self.config.eval_repeats):
+                log_progress(
+                    f"  eval seed={seed} repeat={repeat + 1}/{self.config.eval_repeats}"
+                )
                 item = self._logged_rollout(
                     self.load_room(seed), Path("episodes") / "eval" /
                     f"round_{evaluation_round:03d}_step_{self.completed_groups:05d}" /
@@ -333,13 +413,33 @@ class GRPOTrainer:
             raise ValueError("kl_coef must be finite and nonnegative")
         if not 0 <= self.config.clip_eps < 1:
             raise ValueError("clip_eps must be in [0, 1)")
+        log_progress(f"  train: group rollouts (size={self.config.group_size})")
         rollouts = self.group_rollouts(room)
         if not rollouts:
             raise ValueError("GRPO requires a nonempty rollout group")
+        errored = [
+            dict(
+                index=i,
+                reason=item.reason,
+                error_type=item.metadata.get("error_type"),
+                error_message=item.metadata.get("error_message"),
+                episode_log=item.metadata.get("episode_log"),
+            )
+            for i, item in enumerate(rollouts)
+            if item.reason in {"policy_error", "api_error"}
+        ]
+        if errored:
+            detail = errored[0].get("error_message") or errored[0].get("error_type")
+            raise RuntimeError(
+                f"Training group rejected before optimization: {len(errored)} errored rollout(s): {errored}"
+                + (f"; first error: {detail}" if detail else "")
+            )
         if not all(math.isfinite(item.reward) for item in rollouts):
             raise ValueError("Episode rewards must be finite")
         advantages = group_advantages([item.reward for item in rollouts])
         reward_mean = sum(item.reward for item in rollouts) / len(rollouts)
+        trace_count = sum(len(item.traces) for item in rollouts)
+        log_progress(f"  train: backprop {trace_count} completions")
         mean_loss = 0.0
         did_backward = False
         grad_norm = None
@@ -374,6 +474,11 @@ class GRPOTrainer:
                 parameters, self.config.max_grad_norm, error_if_nonfinite=True,
             ))
             self.optimizer.step()
+        log_progress(
+            "  train: optimizer step done"
+            if did_backward
+            else "  train: skipped optimizer (no gradients)"
+        )
         return dict(
             loss=mean_loss,
             rewards=[item.reward for item in rollouts],

@@ -73,10 +73,23 @@ class CollaborationRuntime:
         self._lock = RLock()
         self._sequence = 0
 
-    def _agent(self, name):
-        if not isinstance(name, str) or name not in self.agents:
+    def _resolve_agent_name(self, name: str) -> str:
+        if not isinstance(name, str):
             raise ActionParseError("Unknown agent target")
-        return self.agents[name]
+        if name in self.agents:
+            return name
+        if name.startswith("/") and name != ROOT and not name.startswith(ROOT + "/"):
+            resolved = ROOT + name
+            if resolved in self.agents:
+                return resolved
+        if not name.startswith("/"):
+            resolved = f"{ROOT}/{name}"
+            if resolved in self.agents:
+                return resolved
+        raise ActionParseError("Unknown agent target")
+
+    def _agent(self, name):
+        return self.agents[self._resolve_agent_name(name)]
 
     def _root_only(self, caller):
         if caller != ROOT:
@@ -101,8 +114,11 @@ class CollaborationRuntime:
     def ready(self, caller):
         with self._lock:
             agent = self._agent(caller)
-            if agent.status == "waiting" and (agent.mailbox or self.clock() >= agent.deadline):
-                return True
+            if agent.status == "waiting":
+                if agent.mailbox:
+                    return True
+                if agent.deadline is not None and self.clock() >= agent.deadline:
+                    return True
             return agent.status == "running"
 
     def resume_wait(self, caller):
@@ -133,8 +149,12 @@ class CollaborationRuntime:
             if not isinstance(action, str) or action not in definitions:
                 raise ActionParseError("Unknown collaboration action")
             required = definitions[action]["parameters"]["properties"]
-            if not isinstance(arguments, dict) or set(arguments) != set(required):
+            if not isinstance(arguments, dict):
                 raise ActionParseError(f"{action} requires exactly: {', '.join(required)}")
+            if set(required) - set(arguments):
+                raise ActionParseError(f"{action} requires exactly: {', '.join(required)}")
+            if set(arguments) - set(required):
+                arguments = {key: arguments[key] for key in required}
             for key in ("message",):
                 if key in arguments and (not isinstance(arguments[key], str)
                                          or not arguments[key].strip() or len(arguments[key]) > 8000):

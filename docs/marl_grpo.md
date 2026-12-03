@@ -277,6 +277,18 @@ This path uses [bitsandbytes NF4 and BF16 compute](https://huggingface.co/docs/t
 The full training path still needs a GPU trial; 4-bit weights do not remove
 activation or context memory costs.
 
+To measure the base policy on a simpler room before training, run:
+
+```bash
+python -u scripts/train_grpo.py --rollout-only --config config/train_grpo_room_pilot.yaml
+```
+
+The pilot uses scripted roster setup and samples four episodes of the same
+room. It saves transcripts and individual results in `baseline.jsonl`.
+`max_model_calls` limits root and worker model calls together in each episode.
+It counts retries and excludes scripted calls. An episode that exhausts the
+limit ends with `budget_exceeded`.
+
 Config keys are checked strictly and CLI overrides are validated before loading
 weights. A nonempty output directory is rejected to keep metrics from different
 runs separate. Saved adapters are inference artifacts; use the full training

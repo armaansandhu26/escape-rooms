@@ -1,0 +1,43 @@
+# Medium three-room pilot: balanced v3 + writing + board (easier than 4-room).
+# Use after baseline eval probe shows occasional success at 80 calls.
+model_id: Qwen/Qwen3.5-9B
+mode: binary
+binary_step_penalty: 0.002
+partner_awareness: hidden
+worker_lifecycle: dynamic
+initial_workers: null
+min_subagents: 1
+max_subagents: null
+communication: enabled
+worker_broadcast: false
+shared_escape: together
+observation_version: v3
+room_source: exploration
+exploration_version: 3
+num_rooms: 3
+writing_station: true
+turn_budget: null
+max_steps: null
+max_model_calls: 80
+group_size: 8
+learning_rate: 1.0e-5
+kl_coef: 0.04
+clip_eps: 0.2
+max_grad_norm: 1.0
+lora_rank: 16
+lora_alpha: 32
+lora_dropout: 0.0
+load_in_4bit: false
+max_new_tokens: 256
+temperature: 0.5
+seeds: [1000100]
+seed_strategy: fresh
+train_seed_start: 1000100
+eval_seeds: [2000100, 2000101, 2000102]
+eval_repeats: 4
+eval_interval: 5
+sampling_seed: 42
+steps: 10
+output: runs/grpo_medium_puzzle_board_3room_20261201
+save_episode_logs: true
+structured_puzzle_state: true

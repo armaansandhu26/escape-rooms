@@ -141,6 +141,19 @@ def test_no_reward_signal_and_no_kl_does_not_apply_weight_decay():
     assert model.model.logit.item() == 1.0
 
 
+def test_train_step_rejects_errored_rollouts_before_optimization():
+    model = backend(value=1.0)
+    trainer = trainer_for(model, [])
+    trainer.group_rollouts = lambda room: [
+        EpisodeRollout(traces=[trace(model, 0)], reward=0.0, success=False, steps=1,
+                       reason="policy_error", metadata=dict(error_type="KeyError")),
+        EpisodeRollout(traces=[trace(model, 1)], reward=1.0, success=True, steps=1,
+                       reason="success", metadata={}),
+    ]
+    with pytest.raises(RuntimeError, match="rejected before optimization"):
+        trainer.train_step(None)
+
+
 def test_nonfinite_gradients_cancel_optimizer_step():
     model = backend()
     rollouts = [episode([trace(model, 1)], 1), episode([trace(model, 0)], 0)]

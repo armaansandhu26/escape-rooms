@@ -93,17 +93,18 @@ def _render_legacy_observation(
                 "If a container is [open; contains: ...], use take(<item_id>) on that item.",
             ]
         )
-    lines.extend(
-        [
-            "",
-            (
-                f"CURRENT ROOM: {state.location} ({engine.room.locations[state.location]})"
-                if engine.room.locations else f"THE ROOM ({engine.room.space})"
-                if engine.room.is_shared
-                else f"YOUR WING ({engine.room.wings[agent]})"
-            ),
-        ]
-    )
+    if engine.room.is_shared:
+        if engine.room.locations and state.location in engine.room.locations:
+            room_line = f"CURRENT ROOM: {state.location} ({engine.room.locations[state.location]})"
+        elif state.location:
+            room_line = f"CURRENT ROOM: {state.location}"
+        elif engine.room.locations:
+            room_line = "CURRENT ROOM: (unassigned)"
+        else:
+            room_line = f"THE ROOM ({engine.room.space})"
+    else:
+        room_line = f"YOUR WING ({engine.room.wings[agent]})"
+    lines.extend(["", room_line])
     if engine.room.locations:
         lines += ["", "PASSAGES (unlock a locked passage with enter/use, then move to the room_id)"]
         for passage in engine.visible_passages(agent):

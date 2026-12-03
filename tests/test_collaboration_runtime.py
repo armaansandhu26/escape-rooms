@@ -43,6 +43,15 @@ def test_schema_and_runtime_actions_match():
     assert all(t["parameters"]["additionalProperties"] is False for t in collaboration_tools())
 
 
+def test_collaboration_runtime_accepts_short_worker_agent_paths():
+    runtime = CollaborationRuntime()
+    worker = spawn(runtime)
+    runtime.execute(ROOT, "followup_task", dict(target="/scout", message="Work.",))
+    assert runtime.agents[worker].status == "running"
+    runtime.execute(ROOT, "send_message", dict(target="scout", message="Ping."))
+    assert any(m["recipient"] == worker for m in runtime.agents[worker].mailbox)
+
+
 def test_report_memory_survives_trim_without_private_state_or_repeated_snapshots():
     from motiverooms.collaboration_runner import CollaborationOrchestrator
     client = QueueClient(*(native("list_agents") for _ in range(10)))
@@ -281,6 +290,92 @@ def test_interrupt_discards_staged_action_and_followup_retains_worker_context(tm
     assert "interrupted" in json.dumps(helper.requests[-1])
     assert next(e for e in result["events"] if e["type"] == "joint_step")["actions"]["helper"] == "inspect(clue_1)"
     assert replay(path) == result["metrics"]
+
+
+def test_sync_orchestrator_wrapped_adds_mid_episode_workers():
+    from motiverooms.experiment import EventLog, RecordedPolicy, _sync_orchestrator_wrapped
+
+    log = EventLog(None)
+    scout_policy = object()
+    late_policy = object()
+    policies = {"scout": scout_policy}
+    wrapped = {"scout": RecordedPolicy(scout_policy, "scout", log)}
+
+    class Controller:
+        policies = {"scout": scout_policy, "late": late_policy}
+
+    _sync_orchestrator_wrapped(Controller(), policies, wrapped, log)
+    assert policies["late"] is late_policy
+    assert set(wrapped) == {"scout", "late"}
+
+
+def test_late_dynamic_spawn_and_followup_without_policy_error(tmp_path):
+    """Regression for r1/r2 KeyError after spawn+followup in the same scheduling slice."""
+    root = root_setup(
+        native("spawn_agent", task_name="code_solver", message="Try codes.", fork_turns="none"),
+        native("followup_task", target="/root/code_solver", message="Inspect search_1."),
+        native("wait_agent", timeout_ms=60000),
+        *(native("wait_agent", timeout_ms=60000) for _ in range(15)),
+    )
+    scout = QueueClient(native("wait"), native("send_message", target=ROOT, message="Need help."), native("wait"))
+    helper = QueueClient(native("wait"), native("wait"), native("wait"))
+    late = QueueClient(native("wait"), *(native("wait") for _ in range(10)))
+    path = tmp_path / "late_spawn_followup.jsonl"
+    result, controller, made = run(
+        root, dict(scout=scout, helper=helper, code_solver=late), path, steps=2,
+    )
+    assert result["end"].get("error_type") is None
+    assert result["end"]["reason"] != "policy_error"
+    assert "code_solver" in result["end"]["state"]["agents"]
+    assert any(event.get("type") == "worker_spawned" and event.get("seat") == "code_solver"
+               for event in result["events"])
+    assert controller.tasks["code_solver"] == "Inspect search_1."
+    assert "code_solver" in made
+    joint_with_solver = [
+        event for event in result["events"]
+        if event.get("type") == "joint_step" and "code_solver" in event.get("actions", {})
+    ]
+    assert joint_with_solver, "spawned worker never committed a physical action"
+    assert joint_with_solver[0]["actions"]["code_solver"] == "wait()"
+    solver_outcomes = joint_with_solver[0]["outcomes"]["code_solver"]
+    assert solver_outcomes["valid"] is True
+    assert result["metrics"]["per_agent"]["code_solver"]["actions"] >= 1
+    assert any(
+        event.get("type") == "decision" and event.get("agent") == "code_solver"
+        for event in result["events"]
+    )
+    assert not any(event.get("type") == "episode_error" for event in result["events"])
+    assert replay(path) == result["metrics"]
+
+
+def test_episode_error_records_message_and_traceback(tmp_path):
+    from motiverooms.env import MotiveRoomsEnv
+    from motiverooms.experiment import run_episode
+
+    class Waiter:
+        def choose_action(self, observation):
+            return "wait()", "wait()"
+
+    room = generate_connected_episode(42).room
+    env = MotiveRoomsEnv(room)
+
+    def broken_chooser(_wrapped, _observations, _env):
+        raise KeyError("missing_roster_entry")
+
+    policies = {agent: Waiter() for agent in env.agent_ids}
+    result = run_episode(
+        env, policies, path=tmp_path / "episode_error.jsonl",
+        chooser=broken_chooser, max_steps=3,
+    )
+    end = result["end"]
+    assert end["reason"] == "policy_error"
+    assert end["error_type"] == "KeyError"
+    assert "missing_roster_entry" in end["error_message"]
+    assert end["error_traceback"]
+    errors = [event for event in result["events"] if event["type"] == "episode_error"]
+    assert len(errors) == 1
+    assert errors[0]["phase"] == "choose_actions"
+    assert errors[0]["error_message"] == end["error_message"]
 
 
 def test_dynamic_spawn_is_logged_and_replayed(tmp_path):

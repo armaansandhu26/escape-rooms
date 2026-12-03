@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from copy import deepcopy
 from threading import Lock
@@ -44,16 +45,45 @@ class LanguageModel(Protocol):
         ...
 
 
+def _one_line(text: str, limit: int) -> str:
+    return " ".join(text.split())[:limit]
+
+
+def _log_generation(*, role: str, index: int, record: dict, trace: GenerationTrace,
+                    log_completion_chars: int) -> None:
+    tool = "?"
+    args = ""
+    for item in record.get("output_items") or ():
+        if isinstance(item, dict) and item.get("type") == "function_call":
+            tool = item.get("name") or tool
+            raw = item.get("arguments") or ""
+            if isinstance(raw, str):
+                args = _one_line(raw, 160)
+            break
+        if isinstance(item, dict) and item.get("type") == "message":
+            tool = "message"
+            break
+    line = f"    {role}: gen {index} ({tool})"
+    if args:
+        line += f" args={args}"
+    if log_completion_chars > 0 and trace.text.strip():
+        line += f" | {_one_line(trace.text, log_completion_chars)}"
+    print(line, flush=True)
+
+
 @dataclass
 class RoleClient:
     """One Azure-shaped client per seat; generation uses a shared language model."""
 
     backend: LanguageModel
     role: str
+    log_completion_chars: int = 0
+    require_tools: bool = False
     calls: list[dict] = field(default_factory=list)
     traces: list[GenerationTrace] = field(default_factory=list)
     budget: ModelCallBudget | None = None
     record_requests: bool = False
+    before_completion: Callable[[], None] | None = None
 
     def complete_tools(self, *, instructions: str, input_items: list[dict],
                        tools: list[dict]) -> ToolResponse:
@@ -61,9 +91,13 @@ class RoleClient:
 
     def complete_agent(self, *, instructions: str, input_items: list[dict],
                        tools: list[dict]) -> ToolResponse:
+        if self.require_tools:
+            return self.complete_tools(instructions=instructions, input_items=input_items, tools=tools)
         return self._complete(instructions, input_items, tools, required=False)
 
     def _complete(self, instructions, input_items, tools, required) -> ToolResponse:
+        if self.before_completion is not None:
+            self.before_completion()
         started = perf_counter()
         if self.budget is not None:
             self.budget.reserve()
@@ -78,6 +112,8 @@ class RoleClient:
                                                tools=tools, required=required))
         self.calls.append(record)
         self.traces.append(trace)
+        _log_generation(role=self.role, index=len(self.traces), record=record, trace=trace,
+                        log_completion_chars=self.log_completion_chars)
         return response
 
 

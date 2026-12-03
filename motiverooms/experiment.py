@@ -10,6 +10,7 @@ from pathlib import Path
 import subprocess
 import sys
 from threading import Lock
+import traceback
 from time import perf_counter
 from uuid import uuid4
 
@@ -91,8 +92,11 @@ def revision():
         dirty = bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=root, text=True))
     except (OSError, subprocess.CalledProcessError):
         commit, dirty = None, None
-    source = {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest()
-              for folder in ("motiverooms", "scripts") for p in sorted((root / folder).glob("*.py"))}
+    source = {
+        str(path.relative_to(root)): hashlib.sha256(path.read_bytes()).hexdigest()
+        for folder in ("motiverooms", "scripts")
+        for path in sorted((root / folder).rglob("*.py"))
+    }
     return dict(commit=commit, dirty=dirty, source_sha256=digest(source), source_files=source)
 
 
@@ -118,6 +122,40 @@ class EventLog:
     def close(self):
         if self.file:
             self.file.close()
+
+
+def _exception_diagnostics(error: BaseException, *, traceback_text: str | None = None) -> dict:
+    """Stable fields for episode JSONL when infrastructure fails."""
+    if traceback_text is None:
+        traceback_text = traceback.format_exc()
+    message = f"{type(error).__name__}: {error}"
+    if isinstance(error, KeyError) and error.args:
+        message = f"KeyError: {error.args[0]!r}"
+    limit = 16_384
+    if len(traceback_text) > limit:
+        traceback_text = traceback_text[:limit] + "\n... (traceback truncated)"
+    return dict(
+        error_type=type(error).__name__,
+        error_message=message,
+        error_traceback=traceback_text,
+    )
+
+
+def _record_episode_error(log, *, step: int, phase: str, error: BaseException, traceback_text: str | None = None) -> dict:
+    fields = _exception_diagnostics(error, traceback_text=traceback_text)
+    log.emit("episode_error", step=step, phase=phase, **fields)
+    return fields
+
+
+def _sync_orchestrator_wrapped(controller, policies: dict, wrapped: dict, log) -> None:
+    """Dynamic spawns add workers on the controller after the initial wrap dict is built."""
+    roster = getattr(controller, "policies", None)
+    if not isinstance(roster, dict):
+        return
+    for agent, policy in roster.items():
+        policies.setdefault(agent, policy)
+        if agent not in wrapped:
+            wrapped[agent] = RecordedPolicy(policy, agent, log)
 
 
 class RecordedPolicy:
@@ -310,6 +348,8 @@ def run_episode(env, policies, *, path=None, metadata=None, max_steps=100,
                 event_log=None):
     log = event_log if event_log is not None else EventLog(path)
     wrapped = {a: RecordedPolicy(p, a, log) for a, p in policies.items()}
+    if controller is not None and hasattr(controller, "attach_episode_recording"):
+        controller.attach_episode_recording(policies, wrapped, log)
     offsets = {a: len(getattr(getattr(p, "client", None), "calls", [])) for a, p in policies.items()}
     config = dict(turn_budget=env.turn_budget, mode=env.mode, shared_escape=env.shared_escape,
                   partner_actions=env.partner_actions, observation_version=env.observation_version,
@@ -339,6 +379,7 @@ def run_episode(env, policies, *, path=None, metadata=None, max_steps=100,
                     if getattr(p, "action_interface", None) == "tools"},
              code=revision(), python_version=sys.version, initial_state=snapshot(env))
     reason, error_type = None, None
+    error_message, error_traceback = None, None
     control_call_offset = control_event_offset = 0
 
     def flush_calls(step):
@@ -366,10 +407,21 @@ def run_episode(env, policies, *, path=None, metadata=None, max_steps=100,
     started = perf_counter() if started_at is None else started_at
     try:
         if setup_error is not None:
-            error_type = type(setup_error).__name__
             reason = "budget_exceeded" if isinstance(setup_error, BudgetExceeded) else "policy_error"
+            if isinstance(setup_error, BaseException):
+                diag = _exception_diagnostics(
+                    setup_error,
+                    traceback_text="".join(traceback.format_exception(type(setup_error), setup_error, None)),
+                )
+                error_type, error_message, error_traceback = (
+                    diag["error_type"], diag["error_message"], diag["error_traceback"],
+                )
+            else:
+                error_type = type(setup_error).__name__
         flush_calls(0)
         while reason is None and not env.round_over and env.env_step < max_steps:
+            if controller is not None and hasattr(controller, "policies"):
+                _sync_orchestrator_wrapped(controller, policies, wrapped, log)
             before = snapshot(env)
             observations = env.observe_all()
             for p in wrapped.values():
@@ -393,30 +445,48 @@ def run_episode(env, policies, *, path=None, metadata=None, max_steps=100,
                 else:
                     actions = chooser({a: wrapped[a] for a in observations}, observations, env)
             except Exception as error:
-                error_type = type(error).__name__
                 reason = "budget_exceeded" if isinstance(error, BudgetExceeded) else "policy_error"
+                diag = _record_episode_error(log, step=env.env_step, phase="choose_actions", error=error)
+                error_type, error_message, error_traceback = (
+                    diag["error_type"], diag["error_message"], diag["error_traceback"],
+                )
             finally:
                 flush_calls(env.env_step + 1)
             if reason:
                 break
-            outcomes = env.step_joint(actions)
-            log.emit("joint_step", step=env.env_step, observations=observations, actions=actions,
-                     outcomes={a: asdict(o) for a, o in outcomes.items()}, before=before, after=snapshot(env))
-            prior_events = len(before.get("object_state", {}).get("events", []))
-            for event in env.engine.object_events[prior_events:]:
-                payload = dict(event)
-                payload["event_kind"] = payload.pop("kind")
-                log.emit("physical_object_event", **payload)
-            prior_items = len(before.get("item_state", {}).get("transformations", []))
-            for event in env.engine.item_transformations[prior_items:]:
-                log.emit("physical_item_event", event_kind="activated", **event)
-            for agent, outcome in outcomes.items():
-                wrapped[agent].record_outcome(outcome)
-            if controller is not None and hasattr(controller, "after_step"):
-                controller.after_step(outcomes)
-                flush_calls(env.env_step)
-            if on_step:
-                on_step(env, actions, outcomes)
+            try:
+                outcomes = env.step_joint(actions)
+                log.emit("joint_step", step=env.env_step, observations=observations, actions=actions,
+                         outcomes={a: asdict(o) for a, o in outcomes.items()}, before=before, after=snapshot(env))
+                prior_events = len(before.get("object_state", {}).get("events", []))
+                for event in env.engine.object_events[prior_events:]:
+                    payload = dict(event)
+                    payload["event_kind"] = payload.pop("kind")
+                    log.emit("physical_object_event", **payload)
+                prior_items = len(before.get("item_state", {}).get("transformations", []))
+                for event in env.engine.item_transformations[prior_items:]:
+                    log.emit("physical_item_event", event_kind="activated", **event)
+                if controller is not None and hasattr(controller, "policies"):
+                    _sync_orchestrator_wrapped(controller, policies, wrapped, log)
+                for agent, outcome in outcomes.items():
+                    if agent not in wrapped:
+                        policy = policies.get(agent) or getattr(controller, "policies", {}).get(agent)
+                        if policy is None:
+                            raise KeyError(f"No policy registered for joint-step agent {agent!r}")
+                        wrapped[agent] = RecordedPolicy(policy, agent, log)
+                    wrapped[agent].record_outcome(outcome)
+                if controller is not None and hasattr(controller, "after_step"):
+                    controller.after_step(outcomes)
+                    flush_calls(env.env_step)
+                if on_step:
+                    on_step(env, actions, outcomes)
+            except Exception as error:
+                reason = "budget_exceeded" if isinstance(error, BudgetExceeded) else "policy_error"
+                diag = _record_episode_error(log, step=env.env_step, phase="joint_step", error=error)
+                error_type, error_message, error_traceback = (
+                    diag["error_type"], diag["error_message"], diag["error_traceback"],
+                )
+                break
         if reason is None:
             if not env.round_over:
                 reason = "max_steps"
@@ -427,9 +497,12 @@ def run_episode(env, policies, *, path=None, metadata=None, max_steps=100,
                 reason = "race_winner"
             else:
                 reason = "turn_budget"
-        end = log.emit("end", reason=reason, error_type=error_type, state=snapshot(env),
-                       rewards=env.rewards() if env.round_over else {},
-                       elapsed_seconds=perf_counter() - started)
+        end = log.emit(
+            "end", reason=reason, error_type=error_type, error_message=error_message,
+            error_traceback=error_traceback,
+            state=snapshot(env), rewards=env.rewards() if env.round_over else {},
+            elapsed_seconds=perf_counter() - started,
+        )
         metrics = compute_metrics(log.events)
         log.emit("metrics", **metrics)
         return dict(end=end, metrics=metrics, events=log.events, path=str(path) if path else None)

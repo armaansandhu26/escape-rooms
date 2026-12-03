@@ -17,6 +17,7 @@ from motiverooms.engine import AgentState
 from motiverooms.memory import recent_exchanges, validate_history_turns
 from motiverooms.report_memory import ReportMemory
 from motiverooms.puzzle_board import BOARD_PROMPT, PuzzleBoard, board_help, board_tools
+from motiverooms.report_summary import summarize_reports
 from motiverooms.orchestration import OrchestratorLimits, TeamPlan, team_room
 from motiverooms.tool_calls import ToolResponse
 
@@ -110,8 +111,12 @@ class Conversation:
         self.history.append(dict(role="user", content=json.dumps(view)))
         complete = getattr(self.client, "complete_agent", None) or self.client.complete_tools
         response = complete(instructions=instructions, input_items=deepcopy(self.history), tools=tools)
-        if response.status not in {None, "completed"}:
+        if response.status not in {None, "completed", "max_tokens"}:
             raise ActionParseError("Incomplete agent response")
+        if response.status == "max_tokens" and not response.calls:
+            self.response_feedback = (
+                "Your previous response hit the token limit before a complete tool call. "
+                "Emit one short tool call first using Qwen markup; avoid long summaries.")
         self.history.extend(deepcopy(list(response.output)))
         if response.calls:
             self.pending = response.single_call()
@@ -146,9 +151,11 @@ class CollaborationOrchestrator:
 
     def __init__(self, client, limits=None, *, history_turns=3, observe_team_chat=False,
                  check_in_interval=5, context_version="v6", max_scheduler_rounds=128, worker_lifecycle="bounded",
-                 initial_workers=None, structured_puzzle_state=False):
+                 initial_workers=None, structured_puzzle_state=False, structured_summary=False):
         if type(structured_puzzle_state) is not bool:
             raise ValueError("structured_puzzle_state must be a boolean")
+        if type(structured_summary) is not bool:
+            raise ValueError("structured_summary must be a boolean")
         if observe_team_chat:
             raise ValueError("V6 allows communication only through root")
         if type(max_scheduler_rounds) is not int or max_scheduler_rounds < 1:
@@ -166,8 +173,15 @@ class CollaborationOrchestrator:
         self.initial_workers = initial_workers
         self.runtime = CollaborationRuntime(self.limits.max_subagents if worker_lifecycle == "bounded" or initial_workers else None,
                                             allow_kill=worker_lifecycle == "dynamic")
-        self.conversations = {ROOT: Conversation(client, history_turns,
-                                                snapshot_fields=("report_memory", "puzzle_board", "board_update_feedback", "board_help"))}
+        self.structured_summary = structured_summary
+        snapshot_fields = ["report_memory"]
+        if structured_puzzle_state:
+            snapshot_fields.extend(("puzzle_board", "board_update_feedback", "board_help"))
+        if structured_summary:
+            snapshot_fields.append("report_summary")
+        self.conversations = {ROOT: Conversation(
+            client, history_turns, snapshot_fields=tuple(snapshot_fields),
+        )}
         self.report_memory = ReportMemory()
         self.puzzle_board = PuzzleBoard() if structured_puzzle_state else None
         self.board_update_feedback = None
@@ -320,6 +334,8 @@ class CollaborationOrchestrator:
             view["puzzle_board"] = self.puzzle_board.view()
             view["board_update_feedback"] = self.board_update_feedback
             view["board_help"] = board_help(view["report_memory"])
+        if self.structured_summary:
+            view["report_summary"] = summarize_reports(view["report_memory"])
         if hasattr(self, "env"):
             view["workers"] = [dict(agent_id=a, turns_left=s.turns_left, escaped=s.escaped,
                                     status=self.runtime.agents[ROOT + "/" + a].status)
@@ -408,6 +424,12 @@ class CollaborationOrchestrator:
         for seat, policy in policies.items():
             self._bind_policy(seat, policy)
 
+    def attach_episode_recording(self, policies, wrapped, log):
+        """Keep episode recorders in sync when workers spawn mid-rollout."""
+        self._episode_policies = policies
+        self._episode_wrapped = wrapped
+        self._episode_log = log
+
     def _bind_policy(self, seat, policy):
         name = ROOT + "/" + seat
         if hasattr(policy, "orchestration_protocol"):
@@ -430,7 +452,8 @@ class CollaborationOrchestrator:
         self.env.room = self.env.engine.room = room
         # Late spawns receive only the remaining episode horizon, never fresh time.
         turns = max(0, self.env.turn_budget - self.env.env_step)
-        self.env.engine.agents[seat] = AgentState(turns_left=turns, location=room.start_locations.get(seat))
+        start = room.start_locations.get(seat) or next(iter(room.start_locations.values()), None)
+        self.env.engine.agents[seat] = AgentState(turns_left=turns, location=start)
         self.runtime.events.append(dict(type="worker_spawned", seat=seat, turns_left=turns,
                                         step=self.env.env_step))
         policy = self._worker_factory(seat, self.env, assignments[seat])
@@ -445,6 +468,20 @@ class CollaborationOrchestrator:
         for worker in self.policies.values():
             if hasattr(worker, "teammates"):
                 worker.teammates = self.env.agent_ids
+        for roster_seat in self.policies:
+            if roster_seat not in self.tasks:
+                runtime_name = ROOT + "/" + roster_seat
+                runtime_agent = self.runtime.agents.get(runtime_name)
+                if runtime_agent is not None:
+                    self.tasks[roster_seat] = runtime_agent.last_task_message
+        episode_policies = getattr(self, "_episode_policies", None)
+        if episode_policies is not None:
+            episode_policies[seat] = policy
+        wrapped = getattr(self, "_episode_wrapped", None)
+        if wrapped is not None:
+            from motiverooms.experiment import _sync_orchestrator_wrapped
+            _sync_orchestrator_wrapped(self, episode_policies or self.policies,
+                                       wrapped, self._episode_log)
 
     def coordinate(self, env, policies):
         # Root is resumed by mailbox receipt or wait timeout, never a silence timer.
@@ -468,8 +505,14 @@ class CollaborationOrchestrator:
         if conversation is None:
             return policy.choose_action(self.env.observe(seat))
         self._resolve_wait(name)
+        assignment = self.tasks.get(seat)
+        if assignment is None:
+            runtime_agent = self.runtime.agents.get(name)
+            assignment = (runtime_agent.last_task_message if runtime_agent is not None
+                          else getattr(policy, "assignment", "") or "")
+            self.tasks[seat] = assignment
         view = dict(observation=self.env.observe(seat), mailbox=self.runtime.drain(name),
-                    current_assignment=self.tasks[seat])
+                    current_assignment=assignment)
         if getattr(policy, "progress_memory", False):
             view["own_action_progress"] = policy._progress.view()
         elif getattr(policy, "history_turns", None) is not None:
@@ -502,12 +545,23 @@ class CollaborationOrchestrator:
                 return {}, {}
             # Explicit interrupts and roster changes invalidate staged choices.
             for seat in list(pending):
-                agent = self.runtime.agents[ROOT + "/" + seat]
-                if agent.status != "running" or agent.generation != generations[seat]:
-                    conversation = self.conversations.get(ROOT + "/" + seat)
+                name = ROOT + "/" + seat
+                agent = self.runtime.agents.get(name)
+                if agent is None:
+                    raise KeyError(f"Staged worker {seat!r} missing collaboration runtime entry {name!r}")
+                if agent.status != "running" or generations.get(seat) != agent.generation:
+                    conversation = self.conversations.get(name)
                     if conversation:
                         conversation.resolve(dict(interrupted=True, committed=False))
-                    del pending[seat]
+                    pending.pop(seat, None)
+                    generations.pop(seat, None)
+                    continue
+            roster_gaps = [
+                seat for seat in env.active_agents()
+                if seat not in self.policies or (ROOT + "/" + seat) not in self.runtime.agents
+            ]
+            if roster_gaps:
+                raise KeyError(f"Active workers not registered in collaboration roster: {roster_gaps!r}")
             eligible = [seat for seat in env.active_agents() if seat not in pending
                         and self.runtime.ready(ROOT + "/" + seat)]
             observations = {seat: env.observe(seat) for seat in eligible}
@@ -560,8 +614,10 @@ class CollaborationOrchestrator:
                 return {}, {}
             # No physical work to commit. Wait for the nearest timeout without busy polling.
             if waiting:
-                delay = max(0, min(a.deadline for a in waiting) - self.runtime.clock())
-                sleep(min(delay, 0.5))
+                deadlines = [a.deadline for a in waiting if a.deadline is not None]
+                if deadlines:
+                    delay = max(0, min(deadlines) - self.runtime.clock())
+                    sleep(min(delay, 0.5))
                 # Wall-clock waiting is not a model/scheduler decision. Counting
                 # sleep slices makes valid long waits exhaust the round limit.
                 if len(self.runtime.events) == events_before:
@@ -577,7 +633,10 @@ class CollaborationOrchestrator:
                 self.conversations[name].resolve(asdict(outcome))
         for seat, state in self.env.engine.agents.items():
             name = ROOT + "/" + seat
-            if (state.escaped or state.turns_left <= 0) and self.runtime.agents[name].status not in {"idle", "killed"}:
+            runtime = self.runtime.agents.get(name)
+            if runtime is None:
+                raise KeyError(f"Physical worker {seat!r} has no collaboration runtime entry {name!r}")
+            if (state.escaped or state.turns_left <= 0) and runtime.status not in {"idle", "killed"}:
                 if name in self.conversations and self.conversations[name].pending:
                     self.conversations[name].resolve(dict(physically_finished=True))
                 self.runtime.finish(name, "Physical worker escaped." if state.escaped else "Physical worker exhausted its turns.")

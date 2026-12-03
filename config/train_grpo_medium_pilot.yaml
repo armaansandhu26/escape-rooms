@@ -1,0 +1,18 @@
+exploration_version: 3
+num_rooms: 2
+worker_lifecycle: fixed_initial
+initial_workers: 2
+min_subagents: 2
+max_subagents: 2
+scripted_team_spawn: true
+max_model_calls: 80
+group_size: 4
+steps: 2
+seeds: [1000000, 1000001]
+seed_strategy: cycle
+eval_interval: 0
+binary_step_penalty: 0.002
+temperature: 0.5
+save_episode_transcripts: true
+log_completion_chars: 0
+output: runs/grpo_medium_pilot
